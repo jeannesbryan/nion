@@ -42,7 +42,11 @@ build() {
        -o "$out" \
        "$ROOT/tests/privacy_dashboard_test.c" \
        "$dir/src/privacy-dashboard.c" \
+       "$dir/src/memory-report.c" \
        $GLIB_LIBS 2>"$BUILD_DIR/cc.log"
+    # v2.3.11: the dashboard words its Memory tile through the memory module, so
+    # that module is part of the unit under test rather than stubbed. A stub here
+    # would hide a wording change.
 }
 
 run_clean() {
@@ -281,7 +285,8 @@ mutate() {
     local label="$1" expr="$2"
     local dir="$BUILD_DIR/mut-$(echo "$label" | tr ' %' '--')"
     rm -rf "$dir"; mkdir -p "$dir/src"
-    cp "$ROOT/src/privacy-dashboard.c" "$ROOT/src/privacy-dashboard.h" "$dir/src/"
+    cp "$ROOT/src/privacy-dashboard.c" "$ROOT/src/privacy-dashboard.h" \
+       "$ROOT/src/memory-report.c" "$ROOT/src/memory-report.h" "$dir/src/"
     python3 - "$dir/src/privacy-dashboard.c" "$expr" <<'PY' || { fail "mutation '$label' could not be applied"; }
 import sys
 path, expr = sys.argv[1], sys.argv[2]

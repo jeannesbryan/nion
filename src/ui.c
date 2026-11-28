@@ -24,6 +24,7 @@
 #include "site-data.h"
 #include "app.h"
 #include "memory-report.h"
+#include "shortcuts.h"
 #include "autocomplete.h"
 #include "idn-guard.h"
 #include "content-filter.h"
@@ -738,6 +739,109 @@ void nion_reload_crashed_tab(NionTab *tab)
     g_free(uri);
     if (app)
         nion_update_controls(app);
+}
+
+/* v2.3.12: the keyboard reference.
+ *
+ * GtkShortcutsWindow would be the obvious choice, and it is what the headers
+ * still advertise. It is not usable: GTK 4.10 deprecated its constructors and
+ * this GTK (4.14) ships only the type and container symbols, so linking
+ * gtk_shortcuts_window_new fails outright. Rather than depend on a removed API
+ * or force a newer GTK, the window is built from plain widgets, and GtkShortcutLabel
+ * renders each key, so the platform's own key names and layout are still used.
+ *
+ * The keystrokes are read back from the application at build time instead of
+ * being copied into the table: if an action is rebound, this window follows
+ * without being edited, and a row can never advertise a key that does nothing. */
+void nion_show_shortcuts_window(NionApp *app)
+{
+    if (!app || !app->window || !app->application)
+        return;
+
+    if (app->shortcuts_window) {
+        gtk_window_present(GTK_WINDOW(app->shortcuts_window));
+        return;
+    }
+
+    GtkWidget *win = gtk_window_new();
+    gtk_window_set_title(GTK_WINDOW(win), "Keyboard Shortcuts");
+    gtk_window_set_transient_for(GTK_WINDOW(win), GTK_WINDOW(app->window));
+    gtk_window_set_default_size(GTK_WINDOW(win), 620, 720);
+
+    GtkWidget *scroller = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller),
+                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+
+    GtkWidget *content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 20);
+    gtk_widget_set_margin_top(content, 20);
+    gtk_widget_set_margin_bottom(content, 20);
+    gtk_widget_set_margin_start(content, 20);
+    gtk_widget_set_margin_end(content, 20);
+
+    guint rows_drawn = 0;
+
+    for (guint s = 0; s < nion_shortcuts_section_count(); s++) {
+        const gchar *section_name = nion_shortcuts_section(s);
+
+        GtkWidget *header = gtk_label_new(section_name);
+        gtk_widget_add_css_class(header, "heading");
+        gtk_widget_set_halign(header, GTK_ALIGN_START);
+        gtk_box_append(GTK_BOX(content), header);
+
+        GtkWidget *grid = gtk_grid_new();
+        gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
+        gtk_grid_set_column_spacing(GTK_GRID(grid), 24);
+        gint row = 0;
+
+        for (guint i = 0; i < nion_shortcuts_count(); i++) {
+            const NionShortcutEntry *entry = nion_shortcuts_entry(i);
+            if (!entry || g_strcmp0(entry->section, section_name) != 0)
+                continue;
+
+            gchar **accels = gtk_application_get_accels_for_action(
+                app->application, entry->action);
+            if (!accels || !accels[0]) {
+                /* The table test refuses this state, so reaching it means the
+                 * window would otherwise show a row with no key. Skip the row and
+                 * say so in the log rather than drawing a lie. */
+                g_printerr("shortcuts-window missing-accelerator action=%s\n",
+                           entry->action);
+                g_strfreev(accels);
+                continue;
+            }
+
+            GtkWidget *title = gtk_label_new(entry->title);
+            gtk_widget_set_halign(title, GTK_ALIGN_START);
+            gtk_widget_set_hexpand(title, TRUE);
+
+            GtkWidget *keys = gtk_shortcut_label_new(accels[0]);
+            gtk_widget_set_halign(keys, GTK_ALIGN_END);
+
+            gtk_grid_attach(GTK_GRID(grid), title, 0, row, 1, 1);
+            gtk_grid_attach(GTK_GRID(grid), keys, 1, row, 1, 1);
+            row++;
+            rows_drawn++;
+            g_strfreev(accels);
+        }
+
+        if (row > 0)
+            gtk_box_append(GTK_BOX(content), grid);
+    }
+
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), content);
+    gtk_window_set_child(GTK_WINDOW(win), scroller);
+
+    /* Keep the pointer, and forget it when the window goes: the next open then
+     * rebuilds rather than presenting a destroyed widget. */
+    app->shortcuts_window = win;
+    g_signal_connect_swapped(win, "destroy",
+                             G_CALLBACK(g_nullify_pointer), &app->shortcuts_window);
+
+    if (g_getenv("NION_TAB_DEBUG"))
+        g_printerr("shortcuts-window rows=%u sections=%u\n",
+                   rows_drawn, nion_shortcuts_section_count());
+
+    gtk_window_present(GTK_WINDOW(win));
 }
 
 void nion_refresh_home_pages(NionApp *app)
@@ -2975,6 +3079,7 @@ void nion_build_ui(NionApp *app)
     g_menu_append(menu, "Clear Data for This Site…", "win.clear-site-data");
     g_menu_append(menu, "Forget This Site…", "win.forget-site");
     g_menu_append(menu, "Browsing Data…", "win.clear-data");
+    g_menu_append(menu, "Keyboard Shortcuts", "win.shortcuts");
     g_menu_append(menu, "About NiOn", "win.about");
     g_menu_append(menu, app->is_private ? "Close Private Window" : "Exit", "win.exit");
     gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(app->menu_button), G_MENU_MODEL(menu));

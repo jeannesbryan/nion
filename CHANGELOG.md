@@ -1,5 +1,52 @@
 # Changelog
 
+## 2.3.12 — Development
+
+A reference that cannot lie.
+
+Twenty-eight actions have accelerators. The start page named three of them, and
+the rest were discoverable only by opening the menu and reading its right-hand
+column. There was no place to look up what NiOn can do from the keyboard.
+
+The obvious implementation is also the one that rots: copy the keystrokes into a
+documentation table, and it drifts the first time an action is rebound. So the
+table here stores no keystrokes at all. It stores which action each row
+describes and how to word it; the window asks GTK for that action's accelerator
+when it draws. A rebound action updates the window without anyone editing it, and
+a row can never advertise a key that does nothing.
+
+The test compares the table against `src/main.c` in both directions: every row
+must name a bound action, and every bound action must have a row. It caught its
+own feature immediately, in the least useful way possible: `F1` opened the list
+but the list did not mention `F1`. The reference did not document itself.
+
+`GtkShortcutsWindow` was the first choice and is not usable here. GTK 4.10
+deprecated its constructors and GTK 4.14 ships only the type and container
+symbols, so linking `gtk_shortcuts_window_new` fails outright. Rather than depend
+on a removed API or demand a newer GTK, the window is built from plain widgets
+and `GtkShortcutLabel` still renders each key in the platform's own style.
+
+### Added
+
+- **Keyboard Shortcuts** in the menu and on **F1**: 28 rows in six sections
+  (Tabs, Navigation, Page, Data and privacy, Library, Window), with keys rendered
+  by GTK from the live accelerator registration.
+- `src/shortcuts.c` / `.h`: the table, GTK-free so it can be compared against
+  `main.c` without a display.
+- `tests/shortcuts_test.c`: 173 checks over both directions of the comparison,
+  duplicate rows, unknown sections, titles that spell out a keystroke, and index
+  bounds.
+- `scripts/test-shortcuts-stage1.sh`: table tests, AddressSanitizer, no-GTK
+  check, a real-window check that F1 opens the window and draws at least 28 rows,
+  and four mutations. All caught.
+
+### Fixed
+
+- `scripts/test-privacy-dashboard-stage1.sh` now compiles `memory-report.c` with
+  the dashboard, since the Memory tile words itself through that module. The
+  suite caught this the moment 2.3.11 added the tile, which is what a suite is
+  for.
+
 ## 2.3.11 — Development
 
 Memory you can see, and memory you can reclaim.

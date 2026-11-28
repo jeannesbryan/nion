@@ -29,6 +29,9 @@ void nion_update_onion_button(NionApp *app);
  * instead of failing silently. */
 void nion_show_status(NionApp *app, const gchar *text);
 
+/* Keyboard shortcut reference (v2.3.12). Built once, then re-presented. */
+void nion_show_shortcuts_window(NionApp *app);
+
 /* Fill the address bar from code (tab switch, navigation progress, session
  * restore) instead of from a keystroke. Text written this way must not open the
  * suggestion list: the user did not type it, so nothing is being completed. */

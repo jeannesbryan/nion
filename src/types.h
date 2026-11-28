@@ -336,6 +336,7 @@ struct _NionApp {
     GtkWidget *bookmarks_result_label;
     GtkWidget *menu_button;
     GtkWidget *preferences_window;
+    GtkWidget *shortcuts_window;   /* lazy: built on first open (v2.3.12) */
     GtkWidget *toolbar;
     GtkWidget *find_bar;
     GtkWidget *find_entry;

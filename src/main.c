@@ -219,6 +219,15 @@ static void nion_prepare_data_saver(NionApp *app)
     g_bytes_unref(rules);
 }
 
+/* v2.3.12: the keyboard reference. Registered as "win.shortcuts" so the menu and
+ * F1 reach the same code. */
+void action_shortcuts(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action;
+    (void)parameter;
+    nion_show_shortcuts_window((NionApp *)user_data);
+}
+
 /* v2.3.11: suspend every background tab now. The automatic sweep waits five
  * minutes of idleness; this is the same operation on demand, for the moment when
  * the user is about to open something heavy and does not want to wait.
@@ -547,6 +556,7 @@ static void nion_install_actions(NionApp *app)
         { "reading-list", action_reading_list, NULL, NULL, NULL, {0} },
         { "data-saver", action_data_saver, NULL, NULL, NULL, {0} },
         { "free-memory", action_free_memory, NULL, NULL, NULL, {0} },
+        { "shortcuts", action_shortcuts, NULL, NULL, NULL, {0} },
         { "preferences", action_preferences, NULL, NULL, NULL, {0} },
         { "bridges", action_bridges, NULL, NULL, NULL, {0} },
         { "privacy-audit", action_privacy_audit, NULL, NULL, NULL, {0} },
@@ -601,6 +611,8 @@ static void nion_install_actions(NionApp *app)
     /* v2.3.11: Ctrl+Shift+M for "Free memory now". Ctrl+M is not taken, but the
      * shift form groups it with the other tab-level actions. */
     const gchar *free_memory_accels[] = { "<Primary><Shift>m", NULL };
+    /* F1 is the conventional "help" key and is not bound to anything else here. */
+    const gchar *shortcuts_accels[] = { "F1", NULL };
 
     gtk_application_set_accels_for_action(app->application, "win.new-tab", new_tab_accels);
     gtk_application_set_accels_for_action(app->application, "win.private-window", private_window_accels);
@@ -633,6 +645,8 @@ static void nion_install_actions(NionApp *app)
                                           data_saver_accels);
     gtk_application_set_accels_for_action(app->application, "win.free-memory",
                                           free_memory_accels);
+    gtk_application_set_accels_for_action(app->application, "win.shortcuts",
+                                          shortcuts_accels);
 }
 
 static void on_activate(GtkApplication *application, gpointer user_data)
