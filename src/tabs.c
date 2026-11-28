@@ -1026,6 +1026,46 @@ gint nion_count_discarded_tabs(NionApp *app)
     return count;
 }
 
+/* v2.3.11: "Free memory now". The sweep above waits five minutes of idleness,
+ * which is the right default but leaves the user with no way to act when they
+ * are about to open something heavy. This drops the idleness condition and
+ * nothing else: the same tabs are ineligible (current, pinned, home, error,
+ * terminated, already suspended), so the action can only ever free memory, never
+ * change what the user is currently looking at.
+ *
+ * Returns how many tabs were actually suspended, so the caller can report a
+ * measured number instead of claiming a success it did not verify. */
+guint nion_suspend_background_tabs(NionApp *app)
+{
+    if (!app || !app->notebook || app->shutting_down)
+        return 0;
+
+    GtkNotebook *notebook = GTK_NOTEBOOK(app->notebook);
+    gint pages = gtk_notebook_get_n_pages(notebook);
+    gint current = gtk_notebook_get_current_page(notebook);
+    guint suspended = 0;
+
+    for (gint i = 0; i < pages; i++) {
+        if (i == current)
+            continue;
+        GtkWidget *page = gtk_notebook_get_nth_page(notebook, i);
+        NionTab *tab = page ? g_object_get_data(G_OBJECT(page), "nion-tab") : NULL;
+        if (!tab || tab->discarded || tab->pinned || tab->home_page ||
+            tab->error_page || tab->web_process_terminated)
+            continue;
+        nion_tab_discard(tab);
+        /* Count what changed, not what was attempted. nion_tab_discard refuses
+         * tabs that are playing audio, that have no real URI, and anything the
+         * pre-checks above missed, all of which return silently. Incrementing
+         * unconditionally made this function report "3 suspended" after doing
+         * nothing, which is the same kind of false number the start page exists
+         * to avoid. */
+        if (tab->discarded)
+            suspended++;
+    }
+    return suspended;
+}
+
 void nion_discard_idle_tabs(NionApp *app)
 {
     if (!app || !app->notebook || app->shutting_down)

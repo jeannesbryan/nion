@@ -64,6 +64,10 @@ gint nion_count_discarded_tabs(NionApp *app);
  * it. Called periodically from the UI layer. */
 void nion_discard_idle_tabs(NionApp *app);
 
+/* Suspend every background tab now, regardless of idleness (v2.3.11).
+ * Returns how many were suspended. */
+guint nion_suspend_background_tabs(NionApp *app);
+
 /* ---- UI callback registration ---- */
 
 /* UI/navigation operations that still live in main.c (tab creation hub,

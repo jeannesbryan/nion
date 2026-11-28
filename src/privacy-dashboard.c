@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "privacy-dashboard.h"
+#include "memory-report.h"
 
 /* Privacy dashboard (v2.3.6, roadmap T2-8).
  *
@@ -232,6 +233,21 @@ nion_dashboard_build(const NionDashFacts *facts)
                                               "their content and will reload when "
                                               "opened again.", facts->suspended_tabs);
         add_tile(dashboard, "Open tabs", value, detail, NION_DASH_KNOWN, FALSE);
+    }
+
+    /* ---- Memory (v2.3.11) ----
+     * The tuning and the discard sweep existed since 2.1, but the user could
+     * neither see their effect nor ask for one early. The figure is read from
+     * the process tree; when the reading fails the tile says so, because a
+     * reassuring "0 MB" would be worse than no number at all. */
+    {
+        gchar *value = NULL;
+        gchar *detail = NULL;
+        nion_memory_tile_text(facts->memory_bytes, facts->active_tabs,
+                              facts->suspended_tabs, &value, &detail);
+        add_tile(dashboard, "Memory", value, detail,
+                 facts->memory_bytes > 0 ? NION_DASH_KNOWN : NION_DASH_UNKNOWN,
+                 FALSE);
     }
 
     /* ---- The honest gap ----

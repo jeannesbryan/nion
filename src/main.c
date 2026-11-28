@@ -219,6 +219,33 @@ static void nion_prepare_data_saver(NionApp *app)
     g_bytes_unref(rules);
 }
 
+/* v2.3.11: suspend every background tab now. The automatic sweep waits five
+ * minutes of idleness; this is the same operation on demand, for the moment when
+ * the user is about to open something heavy and does not want to wait.
+ *
+ * It reports what it did, in the debug log, so the window test can assert a
+ * measured count instead of "the menu was clicked". */
+void action_free_memory(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action;
+    (void)parameter;
+    NionApp *app = user_data;
+    if (!app)
+        return;
+
+    guint suspended = nion_suspend_background_tabs(app);
+    /* Rebuild the start page so its counts describe the state after the action,
+     * not the state before it. nion_refresh_home_pages (app.c) is the same
+     * wrapper the other settings changes use. */
+    nion_refresh_home_pages(app);
+
+    if (g_getenv("NION_TAB_DEBUG")) {
+        guint tabs = app->notebook
+            ? (guint)gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook)) : 0;
+        g_printerr("free-memory suspended=%u tabs=%u\n", suspended, tabs);
+    }
+}
+
 /* v2.3.7 (T2-10): the per-tab data saver toggle. Registered as "win.data-saver"
  * so the menu and the keyboard shortcut reach the same code. */
 void action_data_saver(GSimpleAction *action, GVariant *parameter, gpointer user_data)
@@ -519,6 +546,7 @@ static void nion_install_actions(NionApp *app)
         { "save-for-later", action_save_for_later, NULL, NULL, NULL, {0} },
         { "reading-list", action_reading_list, NULL, NULL, NULL, {0} },
         { "data-saver", action_data_saver, NULL, NULL, NULL, {0} },
+        { "free-memory", action_free_memory, NULL, NULL, NULL, {0} },
         { "preferences", action_preferences, NULL, NULL, NULL, {0} },
         { "bridges", action_bridges, NULL, NULL, NULL, {0} },
         { "privacy-audit", action_privacy_audit, NULL, NULL, NULL, {0} },
@@ -570,6 +598,9 @@ static void nion_install_actions(NionApp *app)
     const gchar *reading_list_accels[] = { "<Primary><Shift>b", NULL };
     /* Ctrl+Shift+D: free, and grouped with the other per-tab view shortcuts. */
     const gchar *data_saver_accels[] = { "<Primary><Shift>d", NULL };
+    /* v2.3.11: Ctrl+Shift+M for "Free memory now". Ctrl+M is not taken, but the
+     * shift form groups it with the other tab-level actions. */
+    const gchar *free_memory_accels[] = { "<Primary><Shift>m", NULL };
 
     gtk_application_set_accels_for_action(app->application, "win.new-tab", new_tab_accels);
     gtk_application_set_accels_for_action(app->application, "win.private-window", private_window_accels);
@@ -600,6 +631,8 @@ static void nion_install_actions(NionApp *app)
                                           reading_list_accels);
     gtk_application_set_accels_for_action(app->application, "win.data-saver",
                                           data_saver_accels);
+    gtk_application_set_accels_for_action(app->application, "win.free-memory",
+                                          free_memory_accels);
 }
 
 static void on_activate(GtkApplication *application, gpointer user_data)

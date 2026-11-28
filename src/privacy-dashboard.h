@@ -68,6 +68,10 @@ typedef struct {
 
     guint active_tabs;
     guint suspended_tabs;
+
+    /* Resident memory of the NiOn process tree, in bytes (v2.3.11). 0 means the
+     * measurement failed, which the tile reports in words rather than as "0 MB". */
+    guint64 memory_bytes;
 } NionDashFacts;
 
 NionDashboard *nion_dashboard_build(const NionDashFacts *facts);

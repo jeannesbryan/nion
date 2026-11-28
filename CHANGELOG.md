@@ -1,5 +1,67 @@
 # Changelog
 
+## 2.3.11 — Development
+
+Memory you can see, and memory you can reclaim.
+
+NiOn has tuned WebKit for a 4 GB machine since 2.1: it caps the working set,
+polls every two seconds, and suspends background tabs after five minutes of
+idleness. None of that was visible. The user could not tell whether it was
+working, and when about to open something heavy there was no way to ask for it
+early, because the sweep only fires after five idle minutes.
+
+The start page now has a Memory tile fed by a real reading: resident memory of
+NiOn and the web processes it spawned, summed over the process tree read from
+`/proc`. The tile names what it measured, because resident memory is not "free
+RAM" and calling it that would be a different and wrong claim. When the reading
+fails the tile says "Not measured", on the same principle as "Requests blocked":
+a reassuring figure nobody took is worse than an honest gap.
+
+`Free Memory Now` (Ctrl+Shift+M) runs the same suspension immediately, ignoring
+only the idle timer. Every other safety is kept: the tab being read, pinned tabs,
+the start page, error pages, crashed pages, audio-playing tabs and tabs that are
+already suspended are all left alone.
+
+Two things were caught while building this, both by refusing to trust the first
+green result:
+
+The parent field of `/proc/<pid>/stat` has to be counted from the last `)`,
+because the command name sits inside parentheses and may contain them. The test
+fixture was written as `comm (S) ppid`, which is not what the kernel produces, so
+the tree silently failed to form while the test still looked plausible. The
+fixture now matches the real format, and a process named `WebKitWebProces(s)
+helper (x)` is covered explicitly.
+
+`nion_suspend_background_tabs` first counted every tab it *attempted*. But
+`nion_tab_discard` refuses audio-playing tabs and tabs without a real URI, and
+returns silently. The action would have reported "3 suspended" after doing
+nothing. It now counts only tabs whose state actually flipped.
+
+Verified against a live process tree: `ps` reported 2104 kB for a process and the
+module reported 2154496 bytes, which is 2104 kB. A non-existent pid yields 0, and
+the tile then says "Not measured".
+
+### Added
+
+- **Memory tile on the start page** with the measured resident memory of the
+  browser and its page processes, plus how many open tabs are suspended.
+- **Free Memory Now** in the menu and on Ctrl+Shift+M, which suspends every
+  background tab immediately and reports how many it actually suspended.
+- `src/memory-report.c` / `.h`: `/proc` tree measurement and the tile wording, as
+  a GTK-free module so the parsing can be tested against a fixture.
+- `tests/memory_report_test.c`: 20 checks over tree summation, odd command names,
+  missing processes, unreadable status files, size formatting, and the two
+  wording rules.
+- `scripts/test-memory-stage1.sh`: module tests, AddressSanitizer, no-GTK check,
+  wiring checks (tile, action, shortcut, menu row, and every suspend guard), and
+  four mutations. All caught.
+
+Known gap, stated rather than glossed: the end-to-end suspension path needs a
+page that actually loads, which the fake-Tor harness used for window tests cannot
+provide. The guards are enforced by source checks and the action is proven
+reachable by keyboard in a real window; a suspension of a live page is verified
+by hand, not by an automated window test.
+
 ## 2.3.10 — Development
 
 "1 tabs" was never true.

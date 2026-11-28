@@ -5,6 +5,7 @@
 #include <gio/gio.h>
 #include <glib/gstdio.h>
 #include <string.h>
+#include <unistd.h>   /* getpid() for the memory measurement (v2.3.11) */
 
 #include "config.h"
 #include "types.h"
@@ -22,6 +23,7 @@
 #include "bridge.h"
 #include "site-data.h"
 #include "app.h"
+#include "memory-report.h"
 #include "autocomplete.h"
 #include "idn-guard.h"
 #include "content-filter.h"
@@ -467,6 +469,11 @@ static gchar *nion_home_html(NionApp *app)
         ? app->reading_list->len : 0;
     dash_facts.active_tabs = active_tabs;
     dash_facts.suspended_tabs = discarded_tabs;
+    /* v2.3.11: measured, not estimated. The sum covers NiOn and the web
+     * processes it spawned, so the figure includes what the pages actually cost.
+     * A failed reading leaves it 0, and the tile says "Not measured" rather than
+     * reassuring the user with a number nobody took. */
+    dash_facts.memory_bytes = nion_memory_tree_rss("/proc", (gint)getpid());
 
     NionDashboard *dashboard = nion_dashboard_build(&dash_facts);
     gchar *dash_summary = nion_dashboard_summary(dashboard);
@@ -2958,6 +2965,10 @@ void nion_build_ui(NionApp *app)
                           : "Data Saver for this tab: off",
                       "win.data-saver");
     }
+    /* v2.3.11: the automatic sweep waits five minutes, so offer the same
+     * operation on demand. It is offered in every window because a private
+     * window holds pages in memory just like any other. */
+    g_menu_append(menu, "Free Memory Now", "win.free-memory");
     g_menu_append(menu, app->is_private ? "Private Downloads" : "Downloads", "win.downloads");
     g_menu_append(menu, "Preferences", "win.preferences");
     g_menu_append(menu, "Privacy & Leak Audit", "win.privacy-audit");
