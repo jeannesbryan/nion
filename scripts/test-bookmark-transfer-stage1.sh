@@ -12,7 +12,12 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/src"
 BUILD_DIR="$(mktemp -d)"
-trap 'rm -rf "$BUILD_DIR"' EXIT
+# The tests write bookmarks exports into $TMPDIR with g_file_open_tmp. A test that
+# crashes (a mutation with a double free does) cannot clean up after itself, so the
+# harness does it: leaving fixtures in /tmp is litter, and on a machine with a full
+# disk it is failing litter.
+BM_TMP_PATTERN="${TMPDIR:-/tmp}/nion-bmtest-*.ini"
+trap 'rm -rf "$BUILD_DIR"; rm -f $BM_TMP_PATTERN' EXIT
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "PASS: $*"; }
