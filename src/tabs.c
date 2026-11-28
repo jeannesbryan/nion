@@ -13,6 +13,7 @@
 #include "navigation.h"
 #include "tor-status.h"
 #include "tab-filter.h"
+#include "tab-count-label.h"
 #include "util.h"
 #include <gtk/gtk.h>
 #include <webkit/webkit.h>
@@ -1275,16 +1276,9 @@ void nion_rebuild_tab_overflow(NionApp *app)
         g_free(uri);
     }
 
-    gchar *heading_text;
-    if (pages <= 0) {
-        heading_text = g_strdup("No open tabs");
-    } else if (query) {
-        heading_text = g_strdup_printf("%u of %d tabs match", shown, pages);
-    } else if (hidden > 0) {
-        heading_text = g_strdup_printf("%d tabs \u00b7 %u not visible", pages, hidden);
-    } else {
-        heading_text = g_strdup_printf("%d tabs", pages);
-    }
+    /* v2.3.10: the wording lives in one GTK-free module, because building the
+     * sentence here is what produced "1 tabs" and "0 of 1 tabs match". */
+    gchar *heading_text = nion_tab_overflow_heading(pages, (gint)shown, query != NULL, hidden);
     GtkWidget *heading = gtk_label_new(heading_text);
     gtk_label_set_xalign(GTK_LABEL(heading), 0.0f);
     gtk_widget_add_css_class(heading, "nion-tab-overflow-heading");
@@ -1334,9 +1328,15 @@ void nion_rebuild_tab_overflow(NionApp *app)
         for (GtkWidget *w = gtk_widget_get_first_child(app->tab_overflow_box);
              w; w = gtk_widget_get_next_sibling(w))
             rows++;
+        /* v2.3.10: the heading itself is logged, because "how many rows" cannot
+         * tell whether the sentence above them reads "1 tabs". The string is
+         * read back from the live label: heading_text was freed once the label
+         * had copied it, so printing that pointer here would be a use-after-free
+         * that only shows up under AddressSanitizer. */
+        const gchar *heading_live = gtk_label_get_text(GTK_LABEL(heading));
         g_printerr("tab-overflow-menu rows=%d tabs=%d hidden=%u current=%d "
-                   "filtered=%d shown=%u\n",
-                   rows, pages, hidden, current, query ? 1 : 0, shown);
+                   "filtered=%d shown=%u heading=[%s]\n",
+                   rows, pages, hidden, current, query ? 1 : 0, shown, heading_live);
     }
 }
 

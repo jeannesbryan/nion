@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.3.10 — Development
+
+"1 tabs" was never true.
+
+The tab overflow menu described a single open tab as "1 tabs", and a filtered
+list of one as "0 of 1 tabs match": the noun stayed plural and the verb never
+agreed. The sentence was built at the call site in `tabs.c`, where nothing could
+exercise it, which is how this survived three releases of eye tests.
+
+The wording now lives in `src/tab-count-label.c`, a GTK-free module, for the
+same reason `find-label.c` exists: the wording is the part that drifts, and a
+harness can link a plain glib file and check it instead of reading the code and
+hoping. One helper decides the word, one decides the verb, and every branch goes
+through them, so a future sentence cannot reintroduce "1 tabs" on its own.
+
+The debug line now prints the heading it drew. Counting rows cannot tell whether
+the sentence above them reads "1 tabs" — the filtered menu drew exactly two rows
+either way. The window test asserts the text that reached the window.
+
+### Fixed
+
+- **A single tab is no longer described as "1 tabs".** The overflow menu says
+  "1 tab", and a filtered list of one says "1 of 1 tab matches".
+- The hidden-tab heading agrees with its own count for the same reason.
+
+### Added
+
+- `src/tab-count-label.c` / `.h`: the heading wording as a GTK-free module, so
+  the singular/plural rules have one home and one test.
+- `tests/tab_count_label_test.c`: 15 checks across one tab, no tabs, filtering,
+  hidden tabs and the precedence between the last two.
+- `scripts/test-tab-count-label-stage1.sh`: module tests, AddressSanitizer,
+  no-GTK check, wiring check, and four mutations (always-plural, verb never
+  agrees, filter reports the total, filtering ignored). All caught.
+- `scripts/test-tab-filter-stage1.sh` now reads the heading from the real
+  window, and its source check rejects any local rebuild of the sentence. That
+  check first fired on its own comment, then on the debug line; both were false
+  positives, so it now strips comments and looks for the construction call
+  rather than for words.
+
 ## 2.3.9 — Development
 
 One shortcut, printed once.

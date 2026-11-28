@@ -64,6 +64,7 @@ executable(
   'src/main.c',
   'src/util.c',
   'src/find-label.c',
+  'src/tab-count-label.c',
   'src/reader.c',
   'src/navigation.c',
   'src/load-error.c',

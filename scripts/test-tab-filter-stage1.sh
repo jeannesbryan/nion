@@ -134,17 +134,33 @@ else:
         problems.append("opening the menu does not clear the filter field")
 
 # Rows must be filtered, and an empty result must say so.
+def strip_comments(text):
+    # Comments must not count as code. This check first fired on its own
+    # explanation paragraph, which is a false positive that teaches nothing.
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
 rebuild = re.search(r"void nion_rebuild_tab_overflow\(NionApp \*app\)(.*?)\n\}\n", tabs, re.S)
 if not rebuild:
     problems.append("tabs.c has no nion_rebuild_tab_overflow body")
 else:
-    body = rebuild.group(1)
+    body = strip_comments(rebuild.group(1))
     if "nion_tab_filter_matches(" not in body:
         problems.append("the rebuild never applies the filter")
     if "No tab matches this filter" not in body:
         problems.append("an empty filtered list says nothing, which reads as a bug")
-    if "of %d tabs match" not in body:
-        problems.append("the heading does not say how many tabs the filter kept")
+    # v2.3.10: the heading is built by the shared module, which is where the
+    # singular/plural rules are tested. Building the sentence here is what
+    # produced "1 tabs", so the sentence must not be rebuilt here again.
+    if "nion_tab_overflow_heading(" not in body:
+        problems.append("the heading does not come from the shared tab-count module")
+    # The heading is the only string this function builds, so any printf-style
+    # construction here would be a second copy of the sentence. Checking for the
+    # call is sturdier than matching words: an earlier version of this test
+    # matched the debug line and fired on a sentence that was already gone.
+    if "g_strdup_printf" in body:
+        problems.append("the heading is rebuilt here instead of in the shared "
+                        "module, so the plural rules can drift again")
 
 # One source of truth for what a tab is called.
 if "nion_tab_filter_fields" not in tabs:
@@ -267,6 +283,23 @@ if [[ -x "$ROOT/build/nion" ]] && command -v xdotool >/dev/null 2>&1 \
     [[ "$base_filtered" == "0" ]] || { ui_stop; fail "the menu opened with a filter already applied: $baseline"; }
     pass "menu opens unfiltered (${base_rows} rows for ${base_tabs} tabs)"
 
+    # v2.3.10: the sentence the user reads, not just the row count. The menu used
+    # to say "1 tabs" here, and a row count cannot notice that.
+    heading() { printf '%s' "$1" | sed -n 's/.*heading=\[\(.*\)\]$/\1/p'; }
+    base_heading=$(heading "$baseline")
+    [[ -n "$base_heading" ]] || { ui_stop; fail "the menu log does not report the heading it drew: $baseline"; }
+    if [[ "$base_heading" =~ (^|[^0-9])1\ tabs ]]; then
+        ui_stop; fail "the menu heading pluralises a single tab: [$base_heading]"
+    fi
+    if (( base_tabs == 1 )); then
+        [[ "$base_heading" == "1 tab" ]] || {
+            ui_stop; fail "one open tab is not described as \"1 tab\": [$base_heading]"
+        }
+        pass "a single open tab reads as \"1 tab\""
+    else
+        pass "the menu heading reads [$base_heading]"
+    fi
+
     # Type a word that only one seeded address contains.
     xdotool type --clearmodifiers --delay 80 "torproject" || true
     # Poll for the settled result, not the first filtered line: typing happens one
@@ -294,6 +327,21 @@ if [[ -x "$ROOT/build/nion" ]] && command -v xdotool >/dev/null 2>&1 \
     # heading + 1 row
     (( filtered_rows == 2 )) || { ui_stop; fail "expected 2 rows (heading plus one match), the menu reports ${filtered_rows}: $filtered_line"; }
     pass "typing narrowed the list to ${filtered_shown} of ${base_tabs} tabs"
+
+    # v2.3.10: with one open tab the filtered heading used to read
+    # "1 of 1 tabs match" — wrong noun and wrong verb. Both come from the shared
+    # module now, so the check is simply that the sentence agrees with itself.
+    filt_heading=$(heading "$filtered_line")
+    [[ -n "$filt_heading" ]] || { ui_stop; fail "the filtered menu log has no heading: $filtered_line"; }
+    if [[ "$filt_heading" =~ (^|[^0-9])1\ tabs ]]; then
+        ui_stop; fail "the filtered heading pluralises a single tab: [$filt_heading]"
+    fi
+    if (( base_tabs == 1 )); then
+        [[ "$filt_heading" == "1 of 1 tab matches" ]] || {
+            ui_stop; fail "one filtered tab does not read \"1 of 1 tab matches\": [$filt_heading]"
+        }
+    fi
+    pass "the filtered heading reads [$filt_heading]"
 
     # Activate the filtered row with the keyboard while a row still exists.
     # Down leaves the field for the first row, Return opens that tab.
