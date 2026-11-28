@@ -1,5 +1,57 @@
 # Changelog
 
+## 2.3.8 — Development
+
+A dashboard that does not contradict itself.
+
+Every release since 2.3.6 has promised that the start page only states what NiOn
+measured. An eye test on 2.3.7 found the page breaking that promise in the one
+place it matters most: a private window reported **Tor: Connected** and, three
+tiles below, **Network path: Not active — No proxy is configured yet because Tor
+has not started**.
+
+The proxy was configured. A private window browses through the same local proxy
+as any other window; `nion_private_sync_from_owner` copies the port and applies
+it, and WebKit's own error page in that window named the proxy it could not
+reach. The contradiction came from the start page, which dropped the port
+whenever the window was private, so the dashboard's "no address was recorded"
+branch was reached while Tor was running.
+
+The unit tests stayed green throughout, because the module was correct and the
+caller handed it wrong facts. The tests covered the module; nobody tested the
+sentence the window actually printed. That is why this release adds a window
+test that opens a real private window and asserts the route text that reached
+the page, not the number of tiles that were drawn.
+
+Dropping the private check alone would have left a quieter lie behind: a
+connected Tor with no recorded address would still have been blamed for "not
+having started". The dashboard now separates the two cases and says the route
+was not measured, keeping the no-fallback promise in either state.
+
+### Fixed
+
+- **Private windows no longer claim Tor has not started.** `src/ui.c` no longer
+  withholds the proxy address from private windows, so an ephemeral window's
+  start page states the route it actually uses, exactly as an ordinary window
+  does.
+- **A connected Tor is no longer blamed for a missing measurement.**
+  `src/privacy-dashboard.c` gains a separate branch for "Tor is up but the proxy
+  address was not recorded": it says the route was not measured instead of
+  naming the wrong cause, and still states that no direct connection is used.
+
+### Added
+
+- `tests/privacy_dashboard_test.c`: two behavioural tests. A private window with
+  a known proxy must report a measured "Tor only" route with its address, and a
+  connected Tor without an address must not be accused of not having started.
+- `scripts/test-privacy-dashboard-stage1.sh`: a source-level check that the
+  proxy address is never filtered on window privacy, and a real-window check
+  that opens a private window (Ctrl+Shift+P) and asserts the network-path text
+  that reached the page. Two mutations re-introduce the exact bugs, and both are
+  caught.
+- `NION_TAB_DEBUG` now reports the rendered network-path value, because "ten
+  tiles were drawn" cannot tell whether any of them still says the wrong thing.
+
 ## 2.3.7 — Stable
 
 A data saver that blocks requests instead of hiding things.

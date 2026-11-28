@@ -124,6 +124,16 @@ else:
     if "app->is_private\n        ? -1" not in body and "app->is_private ? -1" not in body:
         problems.append("a private window is handed a site-override count instead of -1")
 
+    # v2.3.8: the proxy address is a fact about the app, not about window
+    # privacy. Filtering it on is_private made a private window's page say Tor
+    # had not started while the Tor tile on the same page said Connected.
+    socks = re.search(r"gchar \*dash_socks = \(([^\n]*)\)", body)
+    if not socks:
+        problems.append("the start page does not derive a proxy address for the dashboard")
+    elif "is_private" in socks.group(1):
+        problems.append("the proxy address is withheld from private windows, so their "
+                        "dashboard contradicts its own Tor tile")
+
 # The honesty rule, in the module that decides what is shown.
 if "not counted" not in module.lower():
     problems.append("the module does not say that blocked requests are not counted")
@@ -224,12 +234,44 @@ if [[ -x "$ROOT/build/nion" ]] && command -v xdotool >/dev/null 2>&1 \
     pass "a healthy start page reports nothing needing attention"
 
     criticals=$(grep 'CRITICAL' "$UI_LOG" 2>/dev/null | grep -v 'Vulkan\|radv\|/dev/dri' || true)
-    ui_stop
     [[ -z "$criticals" ]] || {
         printf '%s\n' "$criticals" | head -3 >&2
+        ui_stop
         fail "NiOn's widgets reported a critical while drawing the start page"
     }
     pass "no widget criticals while drawing the start page"
+
+    # v2.3.8: the regression this test exists for. A private window browses
+    # through the same proxy, so its page must say so. Before the fix its Tor
+    # tile said "Connected" while its Network path tile said Tor had not
+    # started, and the unit tests could not see it because the module was
+    # handed the wrong facts by ui.c.
+    before=$(grep -c 'home-dashboard' "$UI_LOG" 2>/dev/null || echo 0)
+    xdotool key --clearmodifiers ctrl+shift+p
+    private_line=""
+    for _ in $(seq 1 60); do
+        sleep 0.25
+        now=$(grep -c 'home-dashboard' "$UI_LOG" 2>/dev/null || echo 0)
+        if (( now > before )); then
+            private_line=$(grep 'home-dashboard' "$UI_LOG" | tail -1)
+            break
+        fi
+    done
+    [[ -n "$private_line" ]] || {
+        ui_stop
+        fail "a private window never rendered a dashboard"
+    }
+    [[ "$private_line" == *"network-path=[Tor only]"* ]] || {
+        ui_stop
+        fail "a private window's dashboard does not state its route: $private_line"
+    }
+    [[ "$private_line" != *"Not active"* ]] || {
+        ui_stop
+        fail "a private window reports its proxy as not active: $private_line"
+    }
+    pass "a private window's dashboard states the route it actually uses"
+
+    ui_stop
 else
     echo "SKIP: the window test needs build/nion, xdotool and a display"
 fi
@@ -289,5 +331,16 @@ mutate "failures never flagged" \
 # A private window that claims no history is written must actually say so.
 mutate "private window claims disk writes" \
     '                 g_strdup("Nothing from this window"),|||                 g_strdup("Nothing unusual"),'
+
+# v2.3.8. Re-introduce the exact bug the eye test found: hide the proxy from
+# private windows inside the module. If the harness cannot catch this, the
+# "Tor only" assertions are decoration.
+mutate "private window hides its proxy" \
+    '    if (facts->tor_socks_port && *facts->tor_socks_port) {|||    if (facts->tor_socks_port && *facts->tor_socks_port && !facts->is_private) {'
+
+# v2.3.8. A connected Tor whose address was not recorded must not be blamed for
+# not having started. Drop the honest branch and the old wrong text returns.
+mutate "connected Tor blamed for a missing address" \
+    '    } else if (facts->tor_ready) {|||    } else if (FALSE) {'
 
 echo "NiOn PRIVACY DASHBOARD (T2-8): PASS"

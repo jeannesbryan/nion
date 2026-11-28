@@ -80,6 +80,18 @@ nion_dashboard_build(const NionDashFacts *facts)
             facts->tor_socks_port);
         add_tile(dashboard, "Network path", g_strdup("Tor only"), detail,
                  NION_DASH_KNOWN, FALSE);
+    } else if (facts->tor_ready) {
+        /* v2.3.8: Tor says it is connected but no proxy address reached this
+         * page. That is a contradiction between two facts, not "Tor has not
+         * started", and blaming Tor for it would be a false statement on the one
+         * page that promises every claim is measured. Say what is actually
+         * known, and keep the no-fallback promise intact. */
+        add_tile(dashboard, "Network path", g_strdup("Not measured"),
+                 g_strdup("Tor reports it is connected, but the proxy address "
+                          "was not recorded, so this page cannot confirm the "
+                          "route. NiOn still never falls back to a direct "
+                          "connection."),
+                 NION_DASH_UNAVAILABLE, FALSE);
     } else {
         add_tile(dashboard, "Network path", g_strdup("Not active"),
                  g_strdup("No proxy is configured yet because Tor has not started."),

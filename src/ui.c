@@ -437,8 +437,15 @@ static gchar *nion_home_html(NionApp *app)
     dash_facts.tor_failed = app->tor_failed;
     dash_facts.tor_bootstrap_percent = app->tor_bootstrap_percent;
     /* tor_socks_port is a number; the dashboard wants the address a user can
-     * recognise, so it is formatted here rather than guessed there. */
-    gchar *dash_socks = (app->tor_socks_port && !app->tor_failed && !app->is_private)
+     * recognise, so it is formatted here rather than guessed there.
+     *
+     * v2.3.8: this used to drop the port for private windows. A private window
+     * really does browse through the same local proxy (nion_private_sync_from_owner
+     * copies tor_socks_port and applies it), so dropping it here made the page
+     * contradict itself: the Tor tile said "Connected" while the Network path
+     * tile said no proxy was configured because Tor had not started. Whether the
+     * address is known is a fact about the app, not about window privacy. */
+    gchar *dash_socks = (app->tor_socks_port && !app->tor_failed)
         ? g_strdup_printf("127.0.0.1:%u", (guint)app->tor_socks_port) : NULL;
     dash_facts.tor_socks_port = dash_socks;
     dash_facts.security_level = security_label;
@@ -486,12 +493,17 @@ static gchar *nion_home_html(NionApp *app)
      * by a format-string mistake still leaves the user without a dashboard. */
     if (g_getenv("NION_TAB_DEBUG")) {
         guint attention = 0;
+        const gchar *network_path = "";
         for (guint i = 0; i < dashboard->count; i++) {
             if (dashboard->tiles[i].attention)
                 attention++;
+            /* v2.3.8: the window test needs to assert the text a private window
+             * shows for its route, not just how many tiles were drawn. */
+            if (g_strcmp0(dashboard->tiles[i].label, "Network path") == 0)
+                network_path = dashboard->tiles[i].value ? dashboard->tiles[i].value : "";
         }
-        g_printerr("home-dashboard tiles=%u attention=%u summary=[%s]\n",
-                   dashboard->count, attention, dash_summary);
+        g_printerr("home-dashboard tiles=%u attention=%u network-path=[%s] summary=[%s]\n",
+                   dashboard->count, attention, network_path, dash_summary);
     }
 
     gchar *retry_block = app->tor_failed

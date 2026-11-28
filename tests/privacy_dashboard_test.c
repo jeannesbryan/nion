@@ -227,6 +227,62 @@ test_private_window_claims_nothing_it_cannot_have(void)
     nion_dashboard_free(dashboard);
 }
 
+/* v2.3.8. A private window browses through the same local proxy as any other
+ * window (nion_private_sync_from_owner copies the port and applies it). The
+ * dashboard must therefore state that route, and must never conclude "no proxy"
+ * from the window being private: that produced a page whose Tor tile said
+ * "Connected" while its Network path tile said Tor had not started. */
+static void
+test_private_window_states_its_route(void)
+{
+    NionDashFacts facts = healthy_facts();
+    facts.is_private = TRUE;
+
+    NionDashboard *dashboard = nion_dashboard_build(&facts);
+    const NionDashTile *path = find_tile(dashboard, "Network path");
+    ok(path->kind == NION_DASH_KNOWN,
+       "a private window with a known proxy reports a measured route");
+    ok(strstr(path->value, "Tor only") != NULL,
+       "a private window is told its traffic goes through Tor");
+    ok(strstr(path->detail, "127.0.0.1:19050") != NULL,
+       "the private window names the proxy address it actually uses");
+    ok(strstr(path->detail, "has not started") == NULL,
+       "a private window is never told Tor has not started while it is connected");
+
+    gchar *summary = nion_dashboard_summary(dashboard);
+    ok(strstr(summary, "needs attention") == NULL,
+       "the private window's own dashboard needs no attention when nothing is wrong");
+    g_free(summary);
+
+    nion_dashboard_free(dashboard);
+}
+
+/* The other half of the same honesty rule: if Tor says connected but no address
+ * was recorded, the page must not blame Tor for it. Naming the wrong cause is
+ * still a false statement, even when the tile merely says "unavailable". */
+static void
+test_connected_tor_without_address_is_not_blamed_on_tor(void)
+{
+    NionDashFacts facts = healthy_facts();
+    facts.tor_socks_port = NULL;
+
+    NionDashboard *dashboard = nion_dashboard_build(&facts);
+    const NionDashTile *path = find_tile(dashboard, "Network path");
+    ok(path->kind == NION_DASH_UNAVAILABLE,
+       "an unrecorded proxy address is not presented as a measured route");
+    ok(strstr(path->detail, "has not started") == NULL,
+       "a connected Tor is not accused of not having started");
+    ok(strstr(path->value, "Not measured") != NULL,
+       "the tile says the route was not measured instead of naming a wrong cause");
+    /* The promise that survives every state: no direct connection. */
+    ok(strstr(path->detail, "never falls back") != NULL,
+       "the unavailable route still states that no direct connection is used");
+    ok(!path->attention,
+       "a missing measurement is a gap, not a security failure needing attention");
+
+    nion_dashboard_free(dashboard);
+}
+
 /* ---------------------------------------------------------------- *
  * Counts are reported with correct wording
  * ---------------------------------------------------------------- */
@@ -372,6 +428,8 @@ main(void)
     test_content_filter_failure_is_visible();
 
     test_private_window_claims_nothing_it_cannot_have();
+    test_private_window_states_its_route();
+    test_connected_tor_without_address_is_not_blamed_on_tor();
 
     test_singular_and_plural();
     test_suspended_tabs_are_reported();
