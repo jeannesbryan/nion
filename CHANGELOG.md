@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.3.9 — Development
+
+One shortcut, printed once.
+
+GtkMenuButton draws the accelerator registered for an action in its own column,
+right-aligned, without being asked. NiOn's menu labels also spelled the same
+shortcut out in the text, so every entry with a shortcut showed it twice:
+"History (Ctrl+H)" on the left and "Ctrl+H" on the right. It cost nothing to
+read but it looked careless, on a menu where four entries did it at once.
+
+The labels now carry the name only, and the accelerator remains the single
+source of truth for what the shortcut is. That makes the registration load
+bearing: if an action lost its accelerator, the menu would silently show no
+shortcut at all. `scripts/test-menu-labels-stage1.sh` therefore checks both
+halves, and binds them structurally rather than by searching for the keystroke
+anywhere in `main.c`. The first version of that check did search loosely, and a
+mutation walked straight through it: an accelerator still defined but bound to a
+different action passed. The check now resolves each action to the array it is
+actually bound to, and refuses a keystroke that lives in an array nobody uses.
+Three mutations, all caught.
+
+### Fixed
+
+- **Shortcuts are no longer printed twice in the menu.** `History`,
+  `Save for Later`, `Reading List` and `Data Saver for this tab` name only the
+  action; the accelerator column supplies the keystroke.
+
+### Added
+
+- `scripts/test-menu-labels-stage1.sh`: asserts that no menu label spells out a
+  shortcut, that each of those four actions is still bound to an accelerator,
+  and that no menu row was lost while removing the text. Mutations cover a label
+  that spells the shortcut out, an accelerator bound to the wrong action, and a
+  dropped menu row.
+
 ## 2.3.8 — Development
 
 A dashboard that does not contradict itself.

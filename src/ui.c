@@ -2929,9 +2929,13 @@ void nion_build_ui(NionApp *app)
      * entry: an item that could only ever be empty, or worse could show the
      * normal window's trail, is not an offer worth making. */
     if (!app->is_private) {
-        g_menu_append(menu, "History (Ctrl+H)", "win.history");
-        g_menu_append(menu, "Save for Later (Ctrl+Shift+S)", "win.save-for-later");
-        g_menu_append(menu, "Reading List (Ctrl+Shift+B)", "win.reading-list");
+        /* v2.3.9: no shortcut text in the label. GtkMenuButton shows the
+         * accelerator registered for the action in its own column, so spelling
+         * it out here printed every shortcut twice ("History (Ctrl+H)" beside
+         * "Ctrl+H"). The accelerator stays the single source of truth. */
+        g_menu_append(menu, "History", "win.history");
+        g_menu_append(menu, "Save for Later", "win.save-for-later");
+        g_menu_append(menu, "Reading List", "win.reading-list");
     }
     /* v2.3.7 (T2-10): per tab, so it is offered in every window including a
      * private one. The label follows the current tab's state, and says so
@@ -2948,8 +2952,10 @@ void nion_build_ui(NionApp *app)
                                : NULL;
         g_menu_append(menu,
                       (current && nion_data_saver_is_on(current))
-                          ? "Data Saver for this tab: on (Ctrl+Shift+D)"
-                          : "Data Saver for this tab: off (Ctrl+Shift+D)",
+                          /* v2.3.9: the accelerator column already shows the
+                           * shortcut, so it is not repeated here either. */
+                          ? "Data Saver for this tab: on"
+                          : "Data Saver for this tab: off",
                       "win.data-saver");
     }
     g_menu_append(menu, app->is_private ? "Private Downloads" : "Downloads", "win.downloads");
