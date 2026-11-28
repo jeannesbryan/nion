@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.13 — Development
+## 2.3.13 — Stable
 
 A bookmarks list that can leave the machine, and only when asked.
 
