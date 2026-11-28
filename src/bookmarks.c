@@ -10,6 +10,7 @@
 #include "util.h"
 #include "navigation.h"
 #include "bookmarks.h"
+#include "bookmark-transfer.h"
 
 /* UI/tab operations that still live in main.c (Phase 6, NiOn 2.0.0).
  * main.c registers implementations via nion_bookmarks_set_callbacks() so
@@ -192,6 +193,99 @@ void nion_load_bookmarks(NionApp *app)
     }
 
     g_key_file_free(key_file);
+}
+
+/* v2.3.13: export the list to one local file. Not sync: the file is the user's
+ * to move, and nothing leaves the machine. Returns how many were written, so the
+ * caller can report a real number instead of "exported". */
+guint
+nion_bookmarks_export_to(NionApp *app, const gchar *path, GError **error)
+{
+    if (!app || !app->bookmarks) {
+        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_INVAL,
+                            "There is no bookmark list to export.");
+        return 0;
+    }
+
+    guint count = app->bookmarks->len;
+    NionBookmarkEntry *items = g_new0(NionBookmarkEntry, count > 0 ? count : 1);
+    for (guint i = 0; i < count; i++) {
+        NionBookmark *bookmark = g_ptr_array_index(app->bookmarks, i);
+        items[i].uri = bookmark ? bookmark->uri : NULL;
+        items[i].title = bookmark ? bookmark->title : NULL;
+    }
+
+    guint written = nion_bookmarks_export_file(path, items, count, error);
+    g_free(items);
+    return written;
+}
+
+gboolean
+nion_bookmarks_import_from(NionApp *app, const gchar *path,
+                           NionBookmarkImportResult *result, GError **error)
+{
+    if (result)
+        memset(result, 0, sizeof(*result));
+    if (!app || !app->bookmarks) {
+        g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_INVAL,
+                            "There is no bookmark list to import into.");
+        return FALSE;
+    }
+
+    GPtrArray *entries = g_ptr_array_new_with_free_func(
+        (GDestroyNotify)nion_bookmark_entry_free);
+    NionBookmarkImportStats stats;
+    gboolean ok = nion_bookmarks_read_file(path, NION_MAX_BOOKMARKS_INPUT, entries,
+                                           &stats, error);
+    if (!ok) {
+        g_ptr_array_free(entries, TRUE);
+        return FALSE;
+    }
+
+    guint added = 0, duplicate = 0;
+    for (guint i = 0; i < entries->len; i++) {
+        NionBookmarkEntry *entry = g_ptr_array_index(entries, i);
+        /* The same dedup the on-disk loader applies, so importing a file twice is
+         * harmless and an import cannot create a second row for the same address. */
+        if (nion_bookmark_uri_exists(app, entry->uri)) {
+            duplicate++;
+            continue;
+        }
+        if (app->bookmarks->len >= (guint)NION_MAX_BOOKMARKS) {
+            /* Say it, do not pretend: the rest are counted as over_limit below. */
+            stats.over_limit += entries->len - i;
+            break;
+        }
+        NionBookmark *bookmark = g_new0(NionBookmark, 1);
+        bookmark->uri = g_strdup(entry->uri);
+        bookmark->title = nion_bookmark_title_normalize(entry->title, entry->uri);
+        g_ptr_array_add(app->bookmarks, bookmark);
+        added++;
+    }
+
+    g_ptr_array_free(entries, TRUE);
+
+    if (result) {
+        result->added = added;
+        result->duplicate = duplicate;
+        result->invalid_uri = stats.invalid_uri;
+        result->oversized = stats.oversized;
+        result->over_limit = stats.over_limit;
+    }
+
+    if (added > 0) {
+        nion_save_bookmarks(app);
+        nion_update_bookmark_button(app);
+    }
+
+    if (g_getenv("NION_TAB_DEBUG")) {
+        g_printerr("bookmark-import added=%u duplicate=%u invalid=%u oversized=%u "
+                   "over_limit=%u\n",
+                   added, duplicate, stats.invalid_uri, stats.oversized,
+                   stats.over_limit);
+    }
+
+    return TRUE;
 }
 
 static void nion_open_bookmark(NionApp *app, NionBookmark *bookmark)
@@ -629,6 +723,140 @@ static void on_bookmarks_add_current_clicked(GtkButton *button, gpointer user_da
     nion_add_current_bookmark(user_data);
 }
 
+/* ---- v2.3.13: export and import, local files only ---- */
+
+/* Report what actually happened. Every branch names a number that was counted,
+ * because "Imported" with no figure cannot be told apart from "imported nothing". */
+static void
+nion_bookmarks_report_import(NionApp *app, const NionBookmarkImportResult *result)
+{
+    if (!app || !result)
+        return;
+
+    GString *message = g_string_new(NULL);
+    if (result->added == 0 && result->duplicate == 0 && result->invalid_uri == 0 &&
+        result->oversized == 0 && result->over_limit == 0) {
+        g_string_append(message, "The file held no bookmarks.");
+    } else {
+        g_string_append_printf(message, "Imported %u bookmark%s.",
+                               result->added, result->added == 1 ? "" : "s");
+        if (result->duplicate > 0)
+            g_string_append_printf(message, " %u already present.", result->duplicate);
+        if (result->invalid_uri > 0)
+            g_string_append_printf(message, " %u address%s not valid, skipped.",
+                                   result->invalid_uri,
+                                   result->invalid_uri == 1 ? " was" : "es were");
+        if (result->oversized > 0)
+            g_string_append_printf(message, " %u address%s too long, skipped.",
+                                   result->oversized,
+                                   result->oversized == 1 ? " was" : "es were");
+        if (result->over_limit > 0)
+            g_string_append_printf(message, " %u left out because the list is full.",
+                                   result->over_limit);
+    }
+
+    if (g_getenv("NION_TAB_DEBUG")) {
+        g_printerr("bookmark-import-report added=%u duplicate=%u invalid=%u "
+                   "oversized=%u over_limit=%u message=[%s]\n",
+                   result->added, result->duplicate, result->invalid_uri,
+                   result->oversized, result->over_limit, message->str);
+    }
+
+    nion_set_status(app, message->str);
+    g_string_free(message, TRUE);
+}
+
+static void
+on_import_file_chosen(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    NionApp *app = user_data;
+    GError *error = NULL;
+    GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, &error);
+    if (!file) {
+        /* Cancelling is not a failure and must not be reported as one. */
+        g_clear_error(&error);
+        return;
+    }
+
+    gchar *path = g_file_get_path(file);
+    g_object_unref(file);
+
+    NionBookmarkImportResult import = { 0 };
+    if (path && nion_bookmarks_import_from(app, path, &import, &error)) {
+        nion_bookmarks_report_import(app, &import);
+        nion_refresh_bookmarks_window(app);
+    } else {
+        gchar *text = g_strdup_printf("Import failed: %s",
+                                      error ? error->message : "unknown reason");
+        nion_set_status(app, text);
+        g_free(text);
+    }
+    g_clear_error(&error);
+    g_free(path);
+}
+
+static void
+on_export_file_chosen(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    NionApp *app = user_data;
+    GError *error = NULL;
+    GFile *file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
+    if (!file) {
+        g_clear_error(&error);
+        return;
+    }
+
+    gchar *path = g_file_get_path(file);
+    guint written = path ? nion_bookmarks_export_to(app, path, &error) : 0;
+
+    {
+        gchar *text = (written > 0 || !error)
+            ? g_strdup_printf("Exported %u bookmark%s.", written,
+                              written == 1 ? "" : "s")
+            : g_strdup_printf("Export failed: %s", error->message);
+        nion_set_status(app, text);
+        g_free(text);
+    }
+    if (g_getenv("NION_TAB_DEBUG"))
+        g_printerr("bookmark-export written=%u\n", written);
+
+    g_clear_error(&error);
+    g_free(path);
+    g_object_unref(file);
+}
+
+static void
+on_bookmarks_export_clicked(GtkButton *button, gpointer user_data)
+{
+    (void)button;
+    NionApp *app = user_data;
+    if (!app || !app->window)
+        return;
+
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, "Export Bookmarks");
+    gtk_file_dialog_set_initial_name(dialog, "nion-bookmarks.ini");
+    gtk_file_dialog_save(dialog, GTK_WINDOW(app->window), NULL,
+                         on_export_file_chosen, app);
+    g_object_unref(dialog);
+}
+
+static void
+on_bookmarks_import_clicked(GtkButton *button, gpointer user_data)
+{
+    (void)button;
+    NionApp *app = user_data;
+    if (!app || !app->window)
+        return;
+
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog, "Import Bookmarks");
+    gtk_file_dialog_open(dialog, GTK_WINDOW(app->window), NULL,
+                         on_import_file_chosen, app);
+    g_object_unref(dialog);
+}
+
+
 static void nion_show_bookmarks(NionApp *app)
 {
     if (!app)
@@ -654,7 +882,13 @@ static void nion_show_bookmarks(NionApp *app)
         gtk_label_set_xalign(GTK_LABEL(heading), 0.0f);
         gtk_widget_set_hexpand(heading, TRUE);
         GtkWidget *add = gtk_button_new_with_label("Bookmark Current Page");
+        /* v2.3.13: a single local file, not sync. Both buttons are in the header
+         * because that is where a user looks to move a list in or out. */
+        GtkWidget *export_button = gtk_button_new_with_label("Export…");
+        GtkWidget *import_button = gtk_button_new_with_label("Import…");
         gtk_box_append(GTK_BOX(header), heading);
+        gtk_box_append(GTK_BOX(header), import_button);
+        gtk_box_append(GTK_BOX(header), export_button);
         gtk_box_append(GTK_BOX(header), add);
         gtk_box_append(GTK_BOX(root), header);
 
@@ -703,6 +937,10 @@ static void nion_show_bookmarks(NionApp *app)
         gtk_box_append(GTK_BOX(root), close);
 
         g_signal_connect(add, "clicked", G_CALLBACK(on_bookmarks_add_current_clicked), app);
+        g_signal_connect(export_button, "clicked",
+                         G_CALLBACK(on_bookmarks_export_clicked), app);
+        g_signal_connect(import_button, "clicked",
+                         G_CALLBACK(on_bookmarks_import_clicked), app);
         g_signal_connect(close, "clicked", G_CALLBACK(on_bookmarks_close_clicked), app);
         g_signal_connect(app->bookmarks_search_entry, "search-changed",
                          G_CALLBACK(on_bookmarks_search_changed), app);

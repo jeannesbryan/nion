@@ -1,5 +1,59 @@
 # Changelog
 
+## 2.3.13 — Development
+
+A bookmarks list that can leave the machine, and only when asked.
+
+Bookmarks lived in one flat file inside the profile. That is the right place for
+them, but it means a reinstall, a new machine, or a mistake loses the list with no
+way to keep a copy. The answer here is deliberately not sync: NiOn has no account,
+no cloud and no network path in this feature, and the README's promise stays true.
+Export writes one file the user chooses; import reads one file the user chooses.
+Nothing else moves.
+
+An import file is untrusted input that can rewrite a list the user cannot get
+back, so most of the work is refusal and honest counting:
+
+- the declared format must be one this build understands, so a file from a newer
+  NiOn is refused rather than guessed at;
+- a `bookmarks.ini` storage file is refused with "this is not a bookmark export"
+  instead of importing nothing and looking like it worked;
+- the size is bounded before the file is parsed, not after;
+- every address goes through the same validation the address bar uses, so
+  `javascript:` cannot enter the list through an import;
+- duplicates are left alone, so importing the same file twice is harmless;
+- entries the list limit pushes out are counted as left out.
+
+Then it reports what happened, in numbers: "Imported 1 bookmark. 1 already
+present. 1 address was not valid, skipped." A partial import that reads like a
+complete one is the failure this feature exists to avoid.
+
+Two mistakes were caught while building it, both worth recording. The first
+version stored a title it had just freed, which left the entry pointing at
+released memory and turned into a double free; the round-trip test caught it, and
+a passing "3 entries" count would not have. And the first mutation for "storage
+file treated as export" removed a `return` rather than the check, which made
+`g_key_file_free` run twice: the mutation was "caught" by a crash I had
+introduced, teaching nothing. The mutation now drops the check instead.
+
+### Added
+
+- **Export…** and **Import…** in the bookmarks window, using a local file only.
+- `src/bookmark-transfer.c` / `.h`: the export/import format, refusal rules and
+  import statistics, GTK-free so they can be tested headless.
+- `tests/bookmark_transfer_test.c`: 33 checks over round trip, newer-format
+  refusal, storage-file refusal, missing and oversized files, invalid addresses,
+  the entry limit, and an empty export.
+- `scripts/test-bookmark-transfer-stage1.sh`: module tests, AddressSanitizer,
+  no-GTK check, wiring checks (both buttons connected, both paths reached, every
+  skip reported, the import saved and the toolbar refreshed), a no-network check,
+  and five mutations. All caught.
+
+Verified in a real window: exporting produced a 171-byte file with `format=1`,
+`count=2` and both entries; importing a mixed file reported
+`added=1 duplicate=1 invalid=1` and left the saved list with three entries, the
+duplicate untouched and the invalid address refused.
+
 ## 2.3.12 — Development
 
 A reference that cannot lie.

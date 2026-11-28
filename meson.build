@@ -66,6 +66,7 @@ executable(
   'src/find-label.c',
   'src/tab-count-label.c',
   'src/memory-report.c',
+  'src/bookmark-transfer.c',
   'src/shortcuts.c',
   'src/reader.c',
   'src/navigation.c',
