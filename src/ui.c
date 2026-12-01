@@ -27,6 +27,7 @@
 #include "shortcuts.h"
 #include "autocomplete.h"
 #include "idn-guard.h"
+#include "idn-banner.h"
 #include "content-filter.h"
 #include "privacy-dashboard.h"
 #include "data-saver.h"
@@ -1356,12 +1357,18 @@ void nion_update_progress(NionApp *app, NionTab *tab)
  * as it did before this feature. */
 void nion_update_idn_notice(NionApp *app)
 {
-    if (!app || !app->address)
+    if (!app || !app->address || !app->idn_banner)
         return;
 
     gtk_widget_remove_css_class(app->address, "nion-idn-notice");
     gtk_widget_remove_css_class(app->address, "nion-idn-suspicious");
     gtk_widget_set_tooltip_text(app->address, NULL);
+    /* v2.3.14: the banner is cleared here, with the other marks, and not only
+     * where a verdict happens to be produced. Every early return below therefore
+     * leaves the window as clean as a plain host does; otherwise the sentence
+     * would outlive the address that earned it and describe some other site. */
+    gtk_label_set_text(GTK_LABEL(app->idn_banner), "");
+    gtk_widget_set_visible(app->idn_banner, FALSE);
 
     /* Read the address bar, not the loaded page. The address bar is what the
      * user is being asked to trust, and it is still there when the page fails to
@@ -1384,6 +1391,25 @@ void nion_update_idn_notice(NionApp *app)
     }
 
     NionIdnVerdict *idn = nion_idn_inspect(host);
+
+    /* v2.3.14: the sentence is the part that gets seen. The border and the
+     * tooltip stay, but a warning that needs the pointer to rest on the address
+     * bar is not there at the moment someone decides to type a password. The
+     * wording lives in src/idn-banner.c, where it can be tested without a
+     * display. */
+    gchar *banner = nion_idn_banner_text(idn);
+    const gchar *banner_style = nion_idn_banner_style(idn);
+    gtk_label_set_text(GTK_LABEL(app->idn_banner), banner ? banner : "");
+    gtk_widget_remove_css_class(app->idn_banner, "nion-idn-banner-suspicious");
+    gtk_widget_remove_css_class(app->idn_banner, "nion-idn-banner-info");
+    if (banner_style) {
+        gtk_widget_add_css_class(app->idn_banner,
+                                 g_strcmp0(banner_style, "suspicious") == 0
+                                     ? "nion-idn-banner-suspicious"
+                                     : "nion-idn-banner-info");
+    }
+    gtk_widget_set_visible(app->idn_banner, banner != NULL);
+
     if (idn->risk != NION_IDN_SAFE) {
         gchar *tip = g_strdup_printf("%s\n\nResolves to: %s",
                                      idn->reason ? idn->reason : "",
@@ -1399,11 +1425,15 @@ void nion_update_idn_notice(NionApp *app)
     /* Measured, not assumed: the window test reads this line to know the notice
      * reached the address bar, since a CSS class is not visible from outside. */
     if (g_getenv("NION_TAB_DEBUG")) {
-        g_printerr("idn-notice host=%s kind=%d risk=%d ascii=%s\n", host,
+        /* banner= is what the visibility actually did, so a window test can read
+         * the state instead of inspecting pixels of a label. */
+        g_printerr("idn-notice host=%s kind=%d risk=%d ascii=%s banner=%s\n", host,
                    (gint)idn->kind, (gint)idn->risk,
-                   idn->ascii ? idn->ascii : "");
+                   idn->ascii ? idn->ascii : "",
+                   banner ? banner : "(hidden)");
     }
 
+    g_free(banner);
     nion_idn_verdict_free(idn);
     g_free(host);
 }
@@ -2759,6 +2789,15 @@ void nion_apply_css(void)
          * not a warning. */
         ".nion-idn-notice { box-shadow: inset 0 0 0 1px alpha(currentColor,0.35); }"
         ".nion-idn-suspicious { box-shadow: inset 0 0 0 2px #c0392b; font-weight: 700; }"
+        /* v2.3.14: the same verdict as a sentence on screen. The border and the
+         * tooltip above are still there, but a warning that only appears under
+         * the pointer is a warning most people never read. Colour is still not
+         * the only signal: the suspicious line also changes the words. */
+        ".nion-idn-banner { padding: 7px 12px; font-size: 0.88em; "
+        "border-bottom: 1px solid alpha(currentColor,0.12); }"
+        ".nion-idn-banner-info { opacity: 0.90; }"
+        ".nion-idn-banner-suspicious { background-color: alpha(#c0392b,0.16); "
+        "border-bottom: 2px solid #c0392b; font-weight: 700; }"
         ".nion-autocomplete row { border-radius: 0; }"
         ".nion-onion-badge { min-width: 54px; padding: 3px 10px; border-radius: 999px; font-weight: 700; }"
         ".nion-site-info-warning { font-weight: 800; }"
@@ -2902,6 +2941,23 @@ void nion_build_ui(NionApp *app)
     gtk_box_append(GTK_BOX(site_info_box), nion_site_info_row("Mixed content", &app->site_info_mixed_label));
     gtk_box_append(GTK_BOX(site_info_box), nion_site_info_row("Tracking protection", &app->site_info_tracking_label));
     gtk_box_append(GTK_BOX(site_info_box), nion_site_info_row("Security level", &app->site_info_security_label));
+    /* v2.3.14: what this page asked for while loading. The summary line carries
+     * the counts; the line under it names the other hosts, because "3 from 2
+     * other hosts" is only useful if the user can see which. */
+    {
+        GtkWidget *resources_row =
+            nion_site_info_row("Page resources", &app->site_info_resources_label);
+        GtkWidget *detail = gtk_label_new("");
+        gtk_label_set_xalign(GTK_LABEL(detail), 0.0f);
+        gtk_label_set_wrap(GTK_LABEL(detail), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(detail), PANGO_WRAP_WORD_CHAR);
+        gtk_label_set_width_chars(GTK_LABEL(detail), 1);
+        gtk_label_set_max_width_chars(GTK_LABEL(detail), 48);
+        gtk_widget_add_css_class(detail, "nion-muted");
+        app->site_info_resources_detail_label = detail;
+        gtk_box_append(GTK_BOX(resources_row), detail);
+        gtk_box_append(GTK_BOX(site_info_box), resources_row);
+    }
 
     gtk_box_append(GTK_BOX(site_info_box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     GtkWidget *content_blocking_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
@@ -3168,6 +3224,16 @@ void nion_build_ui(NionApp *app)
     gtk_box_append(GTK_BOX(app->find_bar), app->find_close_button);
     gtk_widget_set_visible(app->find_bar, FALSE);
     gtk_box_append(GTK_BOX(root), app->find_bar);
+
+    /* v2.3.14: one line under the toolbar that states where an international or
+     * imitating name actually goes. It stays hidden for an ordinary ASCII host,
+     * so ordinary browsing looks exactly as it did before. */
+    app->idn_banner = gtk_label_new(NULL);
+    gtk_label_set_xalign(GTK_LABEL(app->idn_banner), 0.0f);
+    gtk_label_set_ellipsize(GTK_LABEL(app->idn_banner), PANGO_ELLIPSIZE_END);
+    gtk_widget_add_css_class(app->idn_banner, "nion-idn-banner");
+    gtk_widget_set_visible(app->idn_banner, FALSE);
+    gtk_box_append(GTK_BOX(root), app->idn_banner);
 
     GtkEventController *find_keys = gtk_event_controller_key_new();
     g_signal_connect(find_keys, "key-pressed", G_CALLBACK(on_find_key_pressed), app);

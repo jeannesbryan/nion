@@ -33,6 +33,7 @@
 #include "reading-list.h"
 #include "downloads.h"
 #include "settings.h"
+#include "page-resources.h"
 #include "site-data.h"
 #include "app.h"
 #include "ui.h"
@@ -401,6 +402,21 @@ static void nion_detect_onion_location(NionTab *tab)
                                         g_object_ref(tab->page));
 }
 
+/* v2.3.14: one row per request WebKit issues for this page. The signal carries
+ * no response, so only the address is used here; that is why the report counts
+ * requests and names hosts, and never claims bytes or content types. */
+static void on_page_resource_started(WebKitWebView *web_view, WebKitWebResource *resource,
+                                     WebKitURIRequest *request, gpointer user_data)
+{
+    (void)web_view;
+    (void)resource;
+    NionTab *tab = user_data;
+    if (!tab || !tab->resources)
+        return;
+    nion_page_resources_note_request(tab->resources,
+                                     webkit_uri_request_get_uri(request));
+}
+
 static NionTab *nion_new_tab_internal(NionApp *app, const gchar *uri, gboolean select,
                                       WebKitWebView *related_view)
 {
@@ -444,6 +460,10 @@ static NionTab *nion_new_tab_internal(NionApp *app, const gchar *uri, gboolean s
             NULL));
         g_object_unref(settings);
     }
+
+    tab->resources = nion_page_resources_new();
+    g_signal_connect(tab->web_view, "resource-load-started",
+                     G_CALLBACK(on_page_resource_started), tab);
     g_object_unref(default_policies);
     g_object_unref(content_manager);
 

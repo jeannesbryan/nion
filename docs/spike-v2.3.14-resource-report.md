@@ -141,3 +141,55 @@ says "1 resource requested" while a page loaded four would be exactly the kind o
 false statement every other part of this project is built to avoid. This
 document is kept so the next attempt starts from the evidence instead of the
 assumption.
+
+---
+
+## 6. Correction (2026-12-01): the cause was the test, not the WebView
+
+The section above blamed NiOn's WebView configuration for hiding subresource
+signals. That was wrong, and the way it was wrong is worth more than the feature.
+
+**What was measured this time.** The real bundled Tor (`runtime/tor/tor`
+0.4.9.17) was started through the normal `NION_TOR_BINARY` path, and NiOn loaded
+`https://en.wikipedia.org/wiki/Tor` with the counting signal connected. Result:
+
+```
+page-resources uri=https://en.wikipedia.org/wiki/Tor summary=27 requests, 2 from 2 other hosts.
+```
+
+A second run of the same page reported 30 requests and named
+`intake-analytics.wikimedia.org`, `meta.wikimedia.org`,
+`thumb.wikimedia.org`. The signal fires inside NiOn exactly as it does in the
+bare probe. No WebView setting suppresses it, so the bisect planned above was
+never needed.
+
+**Why the earlier run said 1.** Every previous window test used a stand-in Tor
+that only printed `Bootstrapped 100% (done): Done` and then slept. NiOn believed
+Tor was connected, so the address bar worked and navigation was allowed, but no
+request could leave the machine: the connection was refused at the SOCKS port.
+The only request that ever existed was the document itself, and it failed. The
+number `total=1 first=0` was a truthful count of a page that never loaded. The
+feature was declared broken because the test could not load a page.
+
+**The rule this adds to the project.** A zero is only evidence if the thing being
+counted had a chance to happen. Before concluding that a signal does not fire,
+prove that the conditions for it to fire were met: here, that a page actually
+arrived. A stand-in for a network service is fine for testing what NiOn does when
+the network is absent, and is actively misleading for testing what NiOn does when
+it is present.
+
+**What shipped instead of a bisect.** `src/page-resources.c` counts requests per
+host and is GTK-free, so the counting rules are tested headless (46 checks) while
+the wiring is checked separately. Two limits are stated in the panel itself
+rather than implied: the report counts requests WebKit issued (blocked requests
+never reach the signal, so their absence is not observable), and it says nothing
+about bytes or content types, because at signal time no response exists.
+
+A real defect was caught by the unit tests during this attempt, in the first
+draft of the summary: with the page's own host not yet known, the module reported
+every request as coming from "other hosts" (2 requests, 2 from 2 other hosts).
+"Other" is a comparison, and there was nothing to compare against. The read is
+now neutral ("2 requests to 2 hosts") until the host is known, and the
+classification is computed when the numbers are read instead of being frozen as
+each request arrives, which also fixes the `LOAD_STARTED` ordering problem
+recorded above.

@@ -87,6 +87,8 @@ executable(
   'src/reading-list.c',
   'src/tab-filter.c',
   'src/idn-guard.c',
+  'src/idn-banner.c',
+  'src/page-resources.c',
   'src/privacy-dashboard.c',
   'src/data-saver.c',
   'src/downloads.c',

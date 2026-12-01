@@ -15,6 +15,7 @@
 #include "tab-filter.h"
 #include "tab-count-label.h"
 #include "util.h"
+#include "page-resources.h"
 #include <gtk/gtk.h>
 #include <webkit/webkit.h>
 #include <glib.h>
@@ -430,6 +431,7 @@ void nion_tab_free(gpointer data)
     g_clear_pointer(&tab->discard_uri, g_free);
     g_clear_pointer(&tab->discard_title, g_free);
     g_clear_pointer(&tab->https_upgrade_from, g_free);
+    g_clear_pointer(&tab->resources, nion_page_resources_free);
     g_free(tab);
 }
 

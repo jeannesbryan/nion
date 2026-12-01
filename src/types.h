@@ -107,6 +107,7 @@ typedef struct _NionClosedTab NionClosedTab;
 typedef struct _NionPermissionPrompt NionPermissionPrompt;
 typedef struct _NionExternalProtocolPrompt NionExternalProtocolPrompt;
 typedef struct _NionClearDataRequest NionClearDataRequest;
+typedef struct _NionPageResources NionPageResources;
 
 typedef enum {
     NION_PERMISSION_CAMERA = 1u << 0,
@@ -125,6 +126,9 @@ struct _NionTab {
     NionApp *app;
     GtkWidget *page;
     WebKitWebView *web_view;
+    /* v2.3.14: what this page asked for while loading. Reset at every new
+     * navigation, so the panel can never describe the previous page. */
+    NionPageResources *resources;
     GtkWidget *title_label;
     GtkWidget *favicon_picture;
     GtkWidget *pin_indicator;
@@ -294,6 +298,9 @@ struct _NionApp {
     GtkWidget *site_info_mixed_label;
     GtkWidget *site_info_tracking_label;
     GtkWidget *site_info_security_label;
+    /* v2.3.14: the per-page resource report. */
+    GtkWidget *site_info_resources_label;
+    GtkWidget *site_info_resources_detail_label;
     GtkWidget *site_info_uri_label;
     GtkWidget *site_info_javascript_switch;
     GtkWidget *site_info_javascript_status_label;
@@ -338,6 +345,11 @@ struct _NionApp {
     GtkWidget *preferences_window;
     GtkWidget *shortcuts_window;   /* lazy: built on first open (v2.3.12) */
     GtkWidget *toolbar;
+    /* v2.3.14: the address of an international or imitating name gets a
+     * sentence on screen, not only a border and a tooltip. Hiding it again is
+     * part of the same update, so a stale warning cannot outlive the address
+     * that caused it. */
+    GtkWidget *idn_banner;
     GtkWidget *find_bar;
     GtkWidget *find_entry;
     /* WebKit reports only the total match count, never which match is

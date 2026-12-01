@@ -1,5 +1,106 @@
 # Changelog
 
+## 2.3.14 — Stable
+
+A name that says where it goes, and a page that says who it talked to.
+
+Two features, and one of them had to start by admitting the previous attempt was
+measuring the wrong thing.
+
+### The address bar states the destination
+
+An international or imitating address already had a border and a tooltip. A
+warning that appears only when the pointer rests on the address bar is not there
+at the moment someone decides to type a password, which is the only moment it
+matters. There is now one line under the toolbar, always visible while such an
+address is in the bar:
+
+> This name is not what it looks like: аpple.com is written with Latin + Cyrillic
+> in one label, and it resolves to xn--pple-43d.com.
+
+The wording lives in `src/idn-banner.c`, away from GTK, because it makes factual
+claims and those have to be testable without a display. Two rules are asserted
+rather than intended: the line always names the ASCII form that will actually be
+resolved, and it never calls the site malicious. NiOn compared strings; it did
+not investigate anything, and a claim it cannot support is worse than silence.
+
+An ordinary ASCII host still shows nothing at all, which is tested in both
+directions: the real-window test opens `example.com` and asserts no banner, then
+opens the Cyrillic name and asserts the sentence names `xn--pple-43d.com`.
+
+### What a page asked for
+
+The Site Information panel now reports the requests a page issued and the hosts
+they went to:
+
+> Page resources: 30 requests, 4 from 3 other hosts.
+> Other hosts: intake-analytics.wikimedia.org, meta.wikimedia.org,
+> thumb.wikimedia.org.
+
+Two limits are stated in the panel instead of being implied. Blocked requests are
+not counted, because a blocked request never reaches the signal and its absence
+is not observable. Bytes and content types are not claimed, because at signal
+time the response does not exist yet. Requests embedded as `data:` or `blob:`
+URLs are not counted either: they have no host and never touch the network, and
+including them would inflate a number that is supposed to describe hosts. A page
+that has not loaded reports "Not measured yet." rather than a zero, since a zero
+would read as "this page asked for nothing".
+
+### The correction this release is built on
+
+2.3.14 was previously attempted and withdrawn, and the reason recorded was that
+subresource requests do not reach NiOn's handler; the blame was put on WebView
+configuration, with a bisect as the next step. That was wrong.
+
+Every window test at that time used a stand-in Tor that printed
+`Bootstrapped 100% (done): Done` and slept. NiOn believed Tor was up, so
+navigation was allowed, but nothing could leave the machine. The only request
+that ever existed was the document, and it failed. `total=1` was a truthful count
+of a page that never loaded; the feature was declared broken because the test
+could not load a page.
+
+Measured this time with the bundled Tor and a real page: 27 requests, then 30 on
+a reload, naming three Wikimedia hosts. No WebView setting suppresses the signal,
+and no bisect was needed. The rule this adds: a zero is only evidence if the
+thing being counted had a chance to happen.
+
+A real defect was also caught by the unit tests, in the first draft of the
+summary. Before the page's own host was known, the module reported every request
+as coming from "other hosts" ("2 requests, 2 from 2 other hosts"); "other" is a
+comparison and there was nothing to compare against. The read is neutral until the
+host is known, and classification is computed when the numbers are read rather
+than frozen as each request arrives, which also removes the `LOAD_STARTED`
+ordering trap that the earlier attempt hit.
+
+### Added
+
+- `src/idn-banner.c` / `.h`: the on-screen sentence for an international or
+  imitating address, GTK-free.
+- `tests/idn_banner_test.c`: 49 checks over plain hosts, an encoded imitation, a
+  unicode imitation, a legitimate international name, an encoded harmless name,
+  and degenerate verdicts. Verdicts come from the real detector.
+- `scripts/test-idn-banner-stage1.sh`: module tests with AddressSanitizer,
+  no-GTK and no-network checks, wiring checks (widget built and placed, text from
+  the shared verdict, visibility driven by the sentence, cleared before the update
+  can bail out), a real-window run in both directions, and five mutations.
+- `src/page-resources.c` / `.h`: per-page request counting by host, GTK-free.
+- `tests/page_resources_test.c`: 46 checks over empty reports, single-host pages,
+  third-party separation, forgiving host comparison, embedded `data:`/`blob:`
+  URLs, order independence, reset on navigation, singular wording, the host-list
+  cap, and a page host that only arrives at commit.
+- `scripts/test-page-resources-stage1.sh`: module tests with AddressSanitizer,
+  purity checks, wiring checks (signal connected, reset per navigation, host at
+  commit, freed with the tab, panel reads the tab on screen), a real-window run
+  asserting that a page which never loaded is reported as not measured, and six
+  mutations.
+
+### Known, pre-existing
+
+Two `Gtk-CRITICAL ... gtk_widget_measure: assertion 'for_size >= -1' failed` lines
+appear at startup. They are present in the released 2.3.13 binary as well
+(measured by rebuilding that source and running it), so they are not from this
+release, and they are recorded rather than filtered away silently.
+
 ## 2.3.13 — Stable
 
 A bookmarks list that can leave the machine, and only when asked.

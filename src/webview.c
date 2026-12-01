@@ -20,6 +20,7 @@
 #include "tor-core.h"
 #include "data-saver.h"
 #include "util.h"
+#include "page-resources.h"
 #include <gtk/gtk.h>
 #include <webkit/webkit.h>
 #include <glib.h>
@@ -432,6 +433,12 @@ void on_webview_load_changed(WebKitWebView *web_view, WebKitLoadEvent event, gpo
 
     switch (event) {
     case WEBKIT_LOAD_STARTED: {
+        /* v2.3.14: a new navigation starts a new report. The page host is NOT
+         * taken here: at this point the view can still report the previous
+         * address, which is the mistake that made the first attempt classify
+         * every request as third-party. The host is set at COMMITTED below. */
+        if (tab->resources)
+            nion_page_resources_reset(tab->resources, NULL);
         nion_set_onion_location(tab, NULL);
         tab->connection_committed = FALSE;
         tab->mixed_content_displayed = FALSE;
@@ -470,11 +477,24 @@ void on_webview_load_changed(WebKitWebView *web_view, WebKitLoadEvent event, gpo
             g_clear_pointer(&tab->http_allowed_origin, g_free);
         nion_apply_site_zoom(tab, committed_uri);
         nion_apply_site_javascript(tab, committed_uri);
+        /* v2.3.14: only here is the page's own host trustworthy. Setting it does
+         * not discard what was already counted, it reclassifies it. */
+        if (tab->resources)
+            nion_page_resources_set_page_uri(tab->resources, committed_uri);
         nion_schedule_session_save(app);
         break;
     }
     case WEBKIT_LOAD_FINISHED:
         nion_schedule_session_save(app);
+        /* Measured, not assumed: the window test reads this line, because a
+         * label in a panel that is not open cannot be observed from outside. */
+        if (g_getenv("NION_TAB_DEBUG") && tab->resources) {
+            gchar *report = nion_page_resources_summary(tab->resources);
+            g_printerr("page-resources uri=%s summary=%s\n",
+                       webkit_web_view_get_uri(web_view) ? webkit_web_view_get_uri(web_view) : "(null)",
+                       report ? report : "(null)");
+            g_free(report);
+        }
         if (!tab->load_failed && !tab->error_page && !tab->home_page)
             nion_detect_onion_location(tab);
         /* Local history. Record at FINISHED, not STARTED, and only for a load

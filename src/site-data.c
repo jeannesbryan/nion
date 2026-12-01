@@ -8,6 +8,7 @@
 #include "types.h"
 #include "navigation.h"
 #include "idn-guard.h"
+#include "page-resources.h"
 #include "per-site.h"
 #include "content-filter.h"
 #include "permission.h"
@@ -549,6 +550,35 @@ void nion_update_site_info(NionApp *app)
     if (app->site_info_security_label)
         gtk_label_set_text(GTK_LABEL(app->site_info_security_label),
                            nion_security_level_label(app->security_level));
+
+    /* v2.3.14: the resource report. It is read from the tab that is on screen,
+     * so switching tabs changes it: a report that followed the window instead of
+     * the page would describe a site the user is not looking at. */
+    if (app->site_info_resources_label) {
+        gchar *summary = tab && tab->resources
+            ? nion_page_resources_summary(tab->resources)
+            : g_strdup("Not measured yet.");
+        gtk_label_set_text(GTK_LABEL(app->site_info_resources_label), summary);
+        g_free(summary);
+
+        const gchar *limit_note =
+            "Counts the requests WebKit issued for this page, including the page "
+            "itself. Blocked requests, byte sizes and content types are not "
+            "measured and are not claimed.";
+        gtk_widget_set_tooltip_text(app->site_info_resources_label, limit_note);
+
+        if (app->site_info_resources_detail_label) {
+            gchar *others = tab && tab->resources
+                ? nion_page_resources_other_hosts(tab->resources)
+                : NULL;
+            gchar *detail = others ? g_strdup_printf("Other hosts: %s", others)
+                                   : g_strdup("");
+            gtk_label_set_text(GTK_LABEL(app->site_info_resources_detail_label), detail);
+            gtk_widget_set_tooltip_text(app->site_info_resources_detail_label, limit_note);
+            g_free(detail);
+            g_free(others);
+        }
+    }
     if (app->site_info_uri_label)
         gtk_label_set_text(GTK_LABEL(app->site_info_uri_label), uri);
 
