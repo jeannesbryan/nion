@@ -12,6 +12,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/src"
 BUILD_DIR="$(mktemp -d)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
+# The /proc fixtures are made with g_dir_make_tmp(), which honours TMPDIR.
+# Pointing it inside BUILD_DIR keeps them in what the trap removes: one run
+# used to leave 24 nion-memtest-* directories in /tmp. Same pattern as
+# test-history-stage1.sh and test-data-saver-stage1.sh.
+export TMPDIR="$BUILD_DIR/tmp"
+mkdir -p "$TMPDIR"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "PASS: $*"; }
