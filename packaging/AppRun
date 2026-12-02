@@ -6,7 +6,19 @@ export PATH="$HERE/usr/bin${PATH:+:$PATH}"
 export XDG_DATA_DIRS="$HERE/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
 export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
-export NION_TOR_BINARY="$HERE/usr/lib/nion/tor/tor"
+# The bundled Tor is the default runtime of this artifact. A NION_TOR_BINARY
+# that was already set is honoured, but never silently: until 2.3.14 this line
+# always overwrote it, so `NION_TOR_BINARY=/bin/false` still started the
+# bundled Tor and a test run looked like "the override works".
+nion_bundled_tor="$HERE/usr/lib/nion/tor/tor"
+if [[ -n "${NION_TOR_BINARY:-}" && "$NION_TOR_BINARY" != "$nion_bundled_tor" ]]; then
+  if [[ ! -x "$NION_TOR_BINARY" ]]; then
+    echo "NiOn: NION_TOR_BINARY=$NION_TOR_BINARY is not executable; refusing to fall back to the bundled Tor silently." >&2
+    exit 2
+  fi
+  echo "NiOn: using NION_TOR_BINARY=$NION_TOR_BINARY instead of the bundled $nion_bundled_tor" >&2
+fi
+export NION_TOR_BINARY="${NION_TOR_BINARY:-$nion_bundled_tor}"
 unset NION_ALLOW_SYSTEM_TOR || true
 
 export NION_WEBKIT_EXEC_DIR="$HERE/usr/lib/nion/webkit-exec"

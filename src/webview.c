@@ -24,6 +24,8 @@
 #include <gtk/gtk.h>
 #include <webkit/webkit.h>
 #include <glib.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 static NionWebviewCallbacks s_webview_callbacks;
@@ -110,6 +112,32 @@ static gchar * nion_tab_fallback_title(NionTab *tab)
 static gboolean nion_tab_has_mixed_content(const NionTab *tab)
 {
     return s_webview_callbacks.tab_has_mixed_content ? s_webview_callbacks.tab_has_mixed_content(tab) : FALSE;
+}
+
+/* NION_TAB_DEBUG=1 NION_DEBUG_FILE=<path> writes the load sequence and the
+ * exact error domain/code of a load failure straight to a file. Neither stdout
+ * nor stderr can be used for this: both are block buffered once they leave a
+ * terminal, so a live log showed nothing while the interesting event happened,
+ * and the buffered copy was lost when the window was killed. */
+static void nion_load_debug_log(const gchar *fmt, ...)
+{
+    if (!g_getenv("NION_TAB_DEBUG"))
+        return;
+
+    const gchar *path = g_getenv("NION_DEBUG_FILE");
+    if (!path || !*path)
+        return;
+
+    FILE *file = fopen(path, "a");
+    if (!file)
+        return;
+
+    va_list args;
+    va_start(args, fmt);
+    vfprintf(file, fmt, args);
+    va_end(args);
+    fflush(file);
+    fclose(file);
 }
 
 static void nion_show_error_page(NionTab *tab,
@@ -431,6 +459,11 @@ void on_webview_load_changed(WebKitWebView *web_view, WebKitLoadEvent event, gpo
     NionTab *tab = user_data;
     NionApp *app = tab->app;
 
+    const gchar *dbg_uri = webkit_web_view_get_uri(tab->web_view);
+    nion_load_debug_log("[DBG] t=%.3f load-changed event=%d uri=%s\n",
+                        (double)g_get_monotonic_time() / 1000000.0,
+                        (int)event, dbg_uri ? dbg_uri : "(null)");
+
     switch (event) {
     case WEBKIT_LOAD_STARTED: {
         /* v2.3.14: a new navigation starts a new report. The page host is NOT
@@ -528,6 +561,13 @@ gboolean on_webview_load_failed(WebKitWebView *web_view,
     NionTab *tab = user_data;
     NionApp *app = tab->app;
 
+    nion_load_debug_log("[DBG] t=%.3f load-failed event=%d uri=%s domain=%s code=%d message=%s\n",
+                        (double)g_get_monotonic_time() / 1000000.0,
+                        (int)load_event, failing_uri ? failing_uri : "(null)",
+                        error ? g_quark_to_string(error->domain) : "(null)",
+                        error ? error->code : -1,
+                        error && error->message ? error->message : "(null)");
+
     /* A second failure callback for the same https upgrade (TLS then
      * load-failed) must not stack a second refusal over the first. */
     if (tab->https_upgrade_refused && failing_uri &&
@@ -554,6 +594,27 @@ gboolean on_webview_load_failed(WebKitWebView *web_view,
             tab->load_failed = TRUE;
             if (nion_current_tab(app) == tab)
                 nion_set_status(app, "● TOR CONNECTED — onion navigation interrupted, retrying…");
+            return TRUE;
+        }
+
+        /* The retry this tab was allowed is used up and the load still did not
+         * arrive. That is not a verdict about the service: the same session can
+         * fetch the page on a second run (measured 2026-12-02: 1 of 3 cold
+         * attempts was cancelled, the other two loaded). Wording matters here:
+         * "Onion service unavailable" for a service that answers in 7 s is a
+         * false statement, so this page says only what was observed. */
+        if (app->tor_ready && !tab->retry_source_id &&
+            tab->onion_cancel_retries >= 1 && nion_uri_is_onion(failing_uri)) {
+            tab->load_failed = TRUE;
+            nion_show_error_page(tab,
+                                 "Onion error",
+                                 "Onion page did not finish loading",
+                                 "Tor is connected. NiOn asked for this address twice and the "
+                                 "page did not arrive. Reload to try again.",
+                                 failing_uri,
+                                 TRUE);
+            if (nion_current_tab(app) == tab)
+                nion_set_status(app, "● TOR CONNECTED — ONION PAGE DID NOT LOAD");
         }
         return TRUE;
     }

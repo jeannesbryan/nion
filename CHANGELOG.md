@@ -1,5 +1,84 @@
 # Changelog
 
+## 2.3.15 — Development
+
+Two statements that were not true, in the two places a browser is trusted most:
+its launcher, and its error page.
+
+### The AppImage threw away `NION_TOR_BINARY`
+
+`packaging/AppRun` wrote its own value into `NION_TOR_BINARY` unconditionally.
+`NION_TOR_BINARY=/bin/false ./NiOn-2.3.14-x86_64.AppImage` therefore still
+started the bundled Tor and bootstrapped to 100%. Nothing failed and nothing
+warned: the run simply measured something else than the person running it
+intended, and that belief already cost one wrong conclusion
+(`docs/spike-v2.3.14-resource-report.md`, section 5).
+
+The bundled Tor is still the default and still the only runtime this artifact
+ships. A preset value is now honoured, announced on stderr, and checked: a value
+that is not executable stops the start with exit code 2 instead of falling back
+to the bundled Tor without a word. `NION_ALLOW_SYSTEM_TOR` is still cleared, so
+the C side cannot reach for a system tor.
+
+Measured on the installed 2.3.14 AppImage: with the old AppRun the override was
+ignored and `tor` ran; with the fixed AppRun in the same extracted tree the app
+reports "using NION_TOR_BINARY=/bin/false instead of the bundled …" and no Tor
+starts. The development build always honoured the variable, which is why the bug
+looked like "it works here".
+
+### An interrupted onion load is not an unavailable onion service
+
+A v3 .onion page was reported as
+
+> Onion service unavailable — Tor is connected, but the onion service could not
+> be loaded. Operation was cancelled
+
+for a service that answered in 6.9 s through the same Tor. WebKit reported the
+load as cancelled (`g-io-error-quark/19`, `G_IO_ERROR_CANCELLED`) while the page
+was still provisional, but `nion_load_error_is_navigation_interruption` only
+recognised WebKit's own cancelled code, so a cancellation was classified as a
+verdict about the site. Measured 2026-12-02: 1 of 3 cold attempts; the other two
+loaded normally.
+
+**The cause of that cancellation is not identified, and this release does not
+pretend otherwise.** A stalled SOCKS proxy held open for more than 80 s did not
+produce it, so it is not a fixed resource-load timeout. What is fixed here is
+only the conclusion NiOn drew from it.
+
+A cancellation is now an interruption in either domain. The single retry NiOn
+already allowed still happens; when that retry is spent and the page has still
+not arrived, the error page says what was observed ("Tor is connected. NiOn
+asked for this address twice and the page did not arrive. Reload to try again")
+instead of blaming the service.
+
+### Added
+
+- `NION_TAB_DEBUG=1 NION_DEBUG_FILE=<path>` writes the load event sequence and
+  the exact domain/code/message of every load failure to a file. stdout cannot
+  be used for this: NiOn's own lines are block-buffered once they leave a
+  terminal, so a live log showed nothing while the interesting event happened.
+- `scripts/test-apprun-tor-override-stage1.sh`: builds a throwaway APPDIR whose
+  `nion` is a stub that records the environment AppRun hands it, then checks the
+  default, the honoured override, the announcement, the refusal, and
+  `--appimage-diagnose`. Four mutations put the old behaviours back; all four
+  are caught.
+- `tests/load_error_test.c`: GIO cancelled is an interruption, GIO timed-out is
+  still a page failure, so the domain is not accepted wholesale.
+
+### Measured, not assumed
+
+- The same onion through the same Tor: 200 in 6.9 s (8543 bytes).
+  torproject.org's onion: 200 in 8.0 s (25724 bytes). Both via
+  `--socks5-hostname` on NiOn's own SOCKS port, so the service was never down.
+- The first attempt's failure is not reproducible on demand: 1 of 3 cold runs
+  failed. It is treated as a real error path anyway, because it is the path the
+  user sees when it happens.
+- A fake Tor that says "Bootstrapped 100%" and then accepts SOCKS connections
+  without ever answering held a page load open for 80 s without any
+  cancellation, so the earlier failure was not a timeout that a fixed delay can
+  reproduce. That experiment is not shipped as a test: it would only pin the
+  absence of a timeout.
+
 ## 2.3.14 — Stable
 
 A name that says where it goes, and a page that says who it talked to.

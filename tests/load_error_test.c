@@ -57,6 +57,18 @@ int main(void)
            WEBKIT_POLICY_ERROR,
            WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE, TRUE);
 
+    /* A cancellable cancelled inside the network stack, not by a new
+     * navigation. WebKitGTK does not always wrap this in its own error domain:
+     * on a cold Tor circuit to a v3 onion service the main resource failed with
+     * g-io-error-quark/19 and the message "Operation was cancelled" (measured
+     * 2026-12-02). The page then announced "Onion service unavailable" although
+     * the same service answered in 7 s through the same Tor. */
+    expect("io/cancelled", G_IO_ERROR, G_IO_ERROR_CANCELLED, TRUE);
+
+    /* The GIO domain is not accepted wholesale: a real GIO failure is still a
+     * page failure. */
+    expect("io/timed-out", G_IO_ERROR, G_IO_ERROR_TIMED_OUT, FALSE);
+
     /* --- real failures: the error page must still be shown --- */
 
     expect("network/unknown-host",
