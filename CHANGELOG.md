@@ -40,10 +40,39 @@ recognised WebKit's own cancelled code, so a cancellation was classified as a
 verdict about the site. Measured 2026-12-02: 1 of 3 cold attempts; the other two
 loaded normally.
 
-**The cause of that cancellation is not identified, and this release does not
-pretend otherwise.** A stalled SOCKS proxy held open for more than 80 s did not
-produce it, so it is not a fixed resource-load timeout. What is fixed here is
-only the conclusion NiOn drew from it.
+**The cause is WebKitGTK's main-resource preconnect timeout, measured on
+2026-12-04 — not Tor, and not NiOn.** `NetworkProcess::preconnectTo()` starts a
+`PreconnectTask` for the address being navigated to with a hard 10 s limit
+(`PreconnectTask::start(…, 10_s)`). A Tor rendezvous to a v3 onion service that
+takes longer than those 10 s makes `PreconnectTask::didTimeout()` call
+`NetworkLoad::cancel()`, which reaches `NetworkDataTaskSoup::cancel()`; the
+connection it cancels is the one the page's own request is waiting on, so the
+page ends with `G_IO_ERROR_CANCELLED` — the error quoted above.
+
+How that was established, rather than guessed: the cancellation's stack was
+resolved with the `webkit2gtk` 2.52.6 debug symbols and reads
+`PreconnectTask::didTimeout()` → `NetworkLoad::cancel()` →
+`NetworkDataTaskSoup::cancel()` → `g_cancellable_cancel()`; the cancelled
+cancellable is pointer-identical to the one `soup_session_preconnect_async()`
+received for the page's own URL; and the cancel lands 9.1–9.3 s after the load
+starts, i.e. 10 s after the preconnect, on every attempt that failed. Controls
+in the same session: the same address through the same bundled Tor with
+`curl --socks5-hostname` answered 6 of 6 (1.6–5.7 s), so the service and the
+proxy were healthy; and a stalled SOCKS proxy held open past 80 s still did not
+produce this error, so it is not a fixed resource-load timeout either.
+
+Measured frequency with a warm Tor and back-to-back cold profile launches
+(25 natural runs; a forced-failure control and 2 runs that exited before
+loading are excluded): 18 loaded cleanly on the first attempt; 7 hit a
+cancellation, of which the single retry rescued exactly 1 (run 74) and 6 ended
+on the honest error page. So one retry recovers roughly one run in seven — the
+damage depends on how slow the rendezvous is on that attempt, which is why the
+bug looked like "1 of 3" on 2026-12-02 and like "every other run" on 2026-12-04.
+
+What NiOn can and cannot do about it: the preconnect is WebKit's, no GTK API
+exposes it, and a preconnect cancellation taking the live main resource with it
+is WebKit behaviour. What is fixed here is the conclusion NiOn drew from such a
+cancellation, plus the single retry it already allowed.
 
 A cancellation is now an interruption in either domain. The single retry NiOn
 already allowed still happens; when that retry is spent and the page has still
