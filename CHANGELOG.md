@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.15 — Development
+## 2.3.15 — Stable
 
 Two statements that were not true, in the two places a browser is trusted most:
 its launcher, and its error page.
@@ -107,6 +107,31 @@ instead of blaming the service.
   cancellation, so the earlier failure was not a timeout that a fixed delay can
   reproduce. That experiment is not shipped as a test: it would only pin the
   absence of a timeout.
+
+### Why the retry limit stays at 1
+
+The obvious next question, once a cancellation was understood as an interruption,
+is whether more retries would rescue more loads. It was measured instead of
+argued about. Three binaries were built from the same commit, differing only in
+the retry limit (`1`, `2`, `3` in `src/webview.c`), and ran 40 cold launches each
+— 120 runs — against the same warm Tor on 2026-12-08.
+
+Six of the 120 loads (5%) were cancelled. The single retry that already exists
+rescued four of them; two ended on the honest page (1.7%). Raising the limit
+rescued none of them, and the reason is in the timing rather than in the
+statistics: every attempt was separated by ~10.37 s, which is the preconnect
+ceiling itself, not the 350 ms retry delay. A second retry is therefore not a
+fresh draw but the next attempt inside the same slow window — it cannot widen
+the chance, only the wait. What the limit does change is how long a failing load
+takes to admit it: the error page appeared at 39 s with a limit of 2 and at 48 s
+with a limit of 3, +10.4 s per extra attempt. The limit stays at 1, which is also
+why the error page's "asked for this address twice" remains literally true.
+
+The base rate is not stable between days (2026-12-04: 7 of 25 runs cancelled;
+2026-12-08: 6 of 120), so the conditional chance of a second cancellation is a
+property of how long the bad window lasts on that day, not of the retry
+mechanism. The interval between attempts is what is stable, and that is what the
+decision was made on.
 
 ## 2.3.14 — Stable
 
