@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.16 — Development
+## 2.3.16 — Stable
 
 A release date that was not the date of the release.
 
