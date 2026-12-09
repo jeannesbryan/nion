@@ -59,11 +59,17 @@ guint nion_page_resources_host_count(const NionPageResources *resources);
 
 /* One line for the panel. Returns "Not measured yet." rather than "0" when
  * nothing has been observed, because a zero would read as "this page asked for
- * nothing" and that has not been established. */
+ * nothing" and that has not been established. It returns the same sentence when
+ * requests were seen but no page was named (page_host still NULL), because those
+ * counts belong to a navigation that has not committed — and may never: measured
+ * 2026-12-09, a load that dies at the proxy delivers LOAD_FINISHED with an empty
+ * address and no LOAD_COMMITTED at all. A number there would describe a page
+ * that does not exist. */
 gchar *nion_page_resources_summary(const NionPageResources *resources);
 
 /* The other hosts, for the detail line, or NULL when every request went to the
- * page's own host. Capped, with the remainder stated as a number. */
+ * page's own host — and NULL when there is no page host yet, for the same reason
+ * as the summary. Capped, with the remainder stated as a number. */
 gchar *nion_page_resources_other_hosts(const NionPageResources *resources);
 
 #endif /* NION_PAGE_RESOURCES_H */

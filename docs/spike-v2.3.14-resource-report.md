@@ -189,7 +189,15 @@ A real defect was caught by the unit tests during this attempt, in the first
 draft of the summary: with the page's own host not yet known, the module reported
 every request as coming from "other hosts" (2 requests, 2 from 2 other hosts).
 "Other" is a comparison, and there was nothing to compare against. The read is
-now neutral ("2 requests to 2 hosts") until the host is known, and the
+now neutral — "Not measured yet." — until the host is known, and the
 classification is computed when the numbers are read instead of being frozen as
 each request arrives, which also fixes the `LOAD_STARTED` ordering problem
 recorded above.
+
+> "Not measured yet." until the host is known was later found to be too weak,
+> not too strong: `LOAD_FINISHED` also arrives for a navigation that never
+> commits (measured 2026-12-09, a load that dies at the SOCKS proxy delivers
+> event=3 with an empty address and no `LOAD_COMMITTED` at all), so a neutral
+> count was still a count for a page that never existed. Since then the rule is
+> the one in `src/page-resources.c`: no page host, no number — see CHANGELOG
+> 2.3.16.

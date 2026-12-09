@@ -15,6 +15,22 @@ gnome = import('gnome')
 
 release_status = fs.read('release/manifest/RELEASE_STATUS').strip()
 appstream_release_type = fs.read('release/manifest/APPSTREAM_RELEASE_TYPE').strip()
+# The AppStream <release> date is a release fact like the version: it lives in the
+# manifest so it cannot be forgotten in the template. It used to be the literal
+# 2026-11-01, which shipped unchanged in 2.3.14 and 2.3.15.
+# Shape check with substring/to_int only (no str.split): the project declares
+# meson >= 0.61.0 and split arrived later. to_int() makes a non-numeric field a
+# configure error instead of a substituted value nobody looked at.
+release_date = fs.read('release/manifest/RELEASE_DATE').strip()
+if release_date.substring(4, 5) != '-' or release_date.substring(7, 8) != '-'
+  error('release/manifest/RELEASE_DATE must be YYYY-MM-DD, got: ' + release_date)
+endif
+if release_date.substring(0, 4).to_int() < 2000 or release_date.substring(0, 4).to_int() > 2100 or release_date.substring(5, 7).to_int() < 1 or release_date.substring(5, 7).to_int() > 12 or release_date.substring(8, 10).to_int() < 1 or release_date.substring(8, 10).to_int() > 31
+  error('release/manifest/RELEASE_DATE is not a plausible date (want YYYY-MM-DD, month 1-12, day 1-31): ' + release_date)
+endif
+# Month length is not checked here (meson has no calendar); scripts/manifest.sh
+# round-trips the value through `date -d` and rejects e.g. 2026-02-30, and that
+# loader runs before every script that produces an artifact.
 tor_browser_version = fs.read('release/manifest/TOR_BROWSER_VERSION').strip()
 tor_daemon_version = fs.read('release/manifest/TOR_DAEMON_VERSION').strip()
 gtk_min_version = fs.read('release/manifest/GTK_MIN_VERSION').strip()
@@ -53,6 +69,7 @@ configure_file(output: 'config.h', configuration: conf)
 metainfo_conf = configuration_data()
 metainfo_conf.set('NION_VERSION', meson.project_version())
 metainfo_conf.set('APPSTREAM_RELEASE_TYPE', appstream_release_type)
+metainfo_conf.set('RELEASE_DATE', release_date)
 nion_metainfo = configure_file(
   input: 'data/io.github.jeannesbryan.Nion.metainfo.xml.in',
   output: 'io.github.jeannesbryan.Nion.metainfo.xml',

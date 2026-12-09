@@ -190,8 +190,10 @@ test_order_independence(void)
        "order: before the page host is known, nothing is claimed as first-party");
 
     gchar *summary = nion_page_resources_summary(resources);
-    ok(summary && strstr(summary, "2 requests to 2 hosts") != NULL,
-       "order: without a page host the summary states breadth and claims no split");
+    ok(summary && g_strcmp0(summary, "Not measured yet.") == 0,
+       "order: with counts but no page host, no number is reported");
+    ok(nion_page_resources_other_hosts(resources) == NULL,
+       "order: with counts but no page host, no host list is offered");
     g_free(summary);
 
     /* Now the page host becomes known. The earlier counts must reclassify. */
@@ -314,6 +316,47 @@ test_page_host_arrives_late(void)
     nion_page_resources_free(resources);
 }
 
+static void
+test_uncommitted_navigation_reports_nothing(void)
+{
+    /* The sequence measured in the real window on 2026-12-09, with a stand-in Tor
+     * that never answers on its SOCKS port:
+     *
+     *   load-changed event=0 uri=https://example.com/
+     *   load-failed  event=0 uri=https://example.com/ (proxy connection refused)
+     *   load-changed event=3 uri=            <-- FINISHED, empty address
+     *
+     * The main request is counted at STARTED, COMMITTED never arrives, and the
+     * window test caught the panel answering "1 request to 1 host." for a page
+     * that never existed. LOAD_FINISHED is not evidence that a page exists. */
+    NionPageResources *resources = nion_page_resources_new();
+    nion_page_resources_reset(resources, NULL);
+    nion_page_resources_note_request(resources, "https://example.com/");
+
+    ok(nion_page_resources_total(resources) == 1, "uncommitted: the request was counted");
+    ok(nion_page_resources_first_party(resources) == 0,
+       "uncommitted: nothing is called first-party without a page");
+    ok(nion_page_resources_third_party(resources) == 0,
+       "uncommitted: nothing is called third-party without a page");
+
+    gchar *summary = nion_page_resources_summary(resources);
+    ok(summary && g_strcmp0(summary, "Not measured yet.") == 0,
+       "uncommitted: a navigation that never committed is not given a number");
+    ok(nion_page_resources_other_hosts(resources) == NULL,
+       "uncommitted: a navigation that never committed names no hosts");
+    g_free(summary);
+
+    /* A navigation that does commit must still report the same counts, so the
+     * guard must not swallow real measurements. */
+    nion_page_resources_set_page_uri(resources, "https://example.com/");
+    summary = nion_page_resources_summary(resources);
+    ok(summary && strstr(summary, "1 request, all to example.com.") != NULL,
+       "uncommitted: once the page is named, the count is reported and classified");
+    g_free(summary);
+
+    nion_page_resources_free(resources);
+}
+
 int
 main(void)
 {
@@ -327,6 +370,7 @@ main(void)
     test_singular_wording();
     test_host_list_is_capped();
     test_page_host_arrives_late();
+    test_uncommitted_navigation_reports_nothing();
 
     g_printerr("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;

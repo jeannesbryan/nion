@@ -22,6 +22,9 @@ pass "Meson/config.h integration"
 
 grep -Fq '@NION_VERSION@' data/io.github.jeannesbryan.Nion.metainfo.xml.in || fail "AppStream version placeholder missing"
 grep -Fq '@APPSTREAM_RELEASE_TYPE@' data/io.github.jeannesbryan.Nion.metainfo.xml.in || fail "AppStream release type placeholder missing"
+grep -Fq '@RELEASE_DATE@' data/io.github.jeannesbryan.Nion.metainfo.xml.in || fail "AppStream release date placeholder missing"
+grep -Fq "fs.read('release/manifest/RELEASE_DATE')" meson.build || fail "Meson is not reading the canonical release date"
+grep -Fq "metainfo_conf.set('RELEASE_DATE'" meson.build || fail "release date is not generated into the AppStream template"
 pass "AppStream template"
 
 for script in \
@@ -40,7 +43,7 @@ pass "release/runtime scripts consume manifest"
 # Release-critical implementation files must not pin these values directly.
 for literal_file in NION_VERSION TOR_BROWSER_VERSION TOR_DAEMON_VERSION TOR_SIGNING_FINGERPRINT APPIMAGE_ARCH \
   GTK_MIN_VERSION WEBKITGTK_MIN_VERSION GTK_TESTED_VERSION WEBKITGTK_TESTED_VERSION GLIB_TESTED_VERSION \
-  GLIBC_FLOOR; do
+  GLIBC_FLOOR RELEASE_DATE; do
   [[ -s "release/manifest/$literal_file" ]] || fail "missing release/manifest/$literal_file"
 done
 

@@ -1,5 +1,89 @@
 # Changelog
 
+## 2.3.16 — Development
+
+A release date that was not the date of the release.
+
+### The AppStream release date was a literal nobody updated
+
+`data/io.github.jeannesbryan.Nion.metainfo.xml.in` carried
+`date="2026-11-01"` as a literal. It was not the date 2.3.14 shipped
+(2026-12-01) and it was not the date 2.3.15 shipped (2026-12-08), so every
+AppStream consumer — GNOME Software, `appstreamcli`, the software center on
+every distribution that packages this — has been told the wrong date for two
+releases running.
+
+It survived the validators for a simple reason: `appstreamcli validate` checks
+that a date is well formed, never that it is true. The build printed `PASS`
+while shipping last month's date.
+
+The date is now a release fact in `release/manifest/RELEASE_DATE`, substituted
+into the template by meson exactly like `@NION_VERSION@`, and checked three
+ways: `scripts/manifest.sh` refuses a malformed value, an impossible calendar
+date (`2026-02-30`) and a date in the future before any script runs; meson
+refuses a value that is not a plausible `YYYY-MM-DD` at configure time; and
+`scripts/build-appimage.sh` refuses to finish if the metainfo it just installed
+does not carry the manifest date for the version being built.
+
+`scripts/release-preflight.sh` additionally compares the date with the date of
+the commit the release tag points at, so a release cannot advertise a day that
+no artifact backs up. Untagged development trees say so instead of passing
+silently.
+
+`scripts/test-release-date-stage1.sh` proves the guard fails closed: ten values
+that must be refused (unpadded `2026-2-8`, month 13, day 00, `2026-02-30`,
+day-month-year order, `tomorrow`, trailing text, an empty file, two lines, a date
+400 days out) each have to be rejected, and valid values have to load, so a
+harness that simply always fails cannot pass. 19 assertions in total.
+
+Documentation: `README.md` and `BUILDING.md` carry the 2.3.16 name.
+
+### A page that never loaded was given a resource number
+
+`test-page-resources-stage1.sh` had been failing on and off since 2.3.14, and
+the failure was recorded as a race. It is not a race. Measured 2026-12-09 with a
+stand-in Tor that never answers on its SOCKS port, the window delivers this
+sequence every time:
+
+```
+load-changed event=0 uri=https://example.com/
+load-failed  event=0 uri=https://example.com/ (Could not connect to proxy server)
+load-changed event=3 uri=                     ← LOAD_FINISHED, empty address
+page-resources uri= summary=1 request to 1 host.
+```
+
+The document request is counted at `LOAD_STARTED`, `LOAD_COMMITTED` never
+arrives, so the page's own host stays unknown — and `LOAD_FINISHED` still fires,
+with no address at all. The panel then answered "1 request to 1 host." for a
+page that never existed, which is the single claim this feature must not make.
+`LOAD_FINISHED` is not evidence that a page exists.
+
+The rule is now the same as for a fresh report: **no page host, no number.**
+`nion_page_resources_summary()` and `nion_page_resources_other_hosts()` return
+the not-measured answer while the page host is unknown, so the panel and the
+debug line cannot disagree. The counts are not thrown away: a navigation that
+does commit still reports them, classified, because naming the page only renames
+it.
+
+Evidence, in both directions:
+
+- before: the window test failed with `FAIL: a page that never loaded was given a
+  number: page-resources uri= summary=1 request to 1 host.` (3 of 3 runs, and
+  the same line in the shipped test)
+- after: `page-resources uri= summary=Not measured yet.` (3 of 3 runs, no
+  `xdotool` focus needed either way — the window does not have to be focused for
+  the debug line to be written)
+- unit: 53 checks, including a new one that replays the measured sequence, plus
+  the counter-check that the same counts are reported and classified once
+  `set_page_uri` names the page, so the guard cannot swallow a real measurement
+- mutations: two new ones — restoring the old summary branch, and listing hosts
+  without a page host — are both caught by the unit tests
+
+The old behavior was documented as a feature: `docs/spike-v2.3.14-resource-report.md`
+called "2 requests to 2 hosts" a neutral reading, and the unit test asserted it.
+Both are corrected, because neutral is not the same as harmless: a number that
+looks like knowledge and describes nothing is what this report exists to avoid.
+
 ## 2.3.15 — Stable
 
 Two statements that were not true, in the two places a browser is trusted most:

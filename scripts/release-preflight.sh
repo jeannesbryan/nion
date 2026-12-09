@@ -30,6 +30,35 @@ fi
 printf '\n== Release metadata ==\n'
 grep -Fq "version: files('release/manifest/NION_VERSION')" meson.build && pass 'Meson reads canonical version file' || failmsg 'Meson version source mismatch'
 grep -Fq '@NION_VERSION@' data/io.github.jeannesbryan.Nion.metainfo.xml.in && pass 'AppStream version is generated' || failmsg 'AppStream version placeholder missing'
+grep -Fq '@RELEASE_DATE@' data/io.github.jeannesbryan.Nion.metainfo.xml.in && pass 'AppStream release date is generated' || failmsg 'AppStream release date placeholder missing'
+[[ "$NION_RELEASE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && pass "release date loaded from manifest ($NION_RELEASE_DATE)" || failmsg 'release date missing from manifest'
+# When this tree is the tagged release, the shipped date must be the date of the
+# commit the tag points at. Otherwise a release built from older commits would
+# advertise a date that no artifact can back up. Untagged trees (a development
+# build) cannot be checked this way, so they say so instead of passing silently.
+if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+  # In CI the tag ref is not always fetched (checkout is shallow), so prefer the
+  # commit the workflow says it is building. Without this the guard would fall
+  # through to the WARN branch precisely on the runs that produce artifacts.
+  release_commit=''
+  if [[ "${GITHUB_REF_TYPE:-}" == 'tag' && -n "${GITHUB_SHA:-}" ]]; then
+    release_commit="$GITHUB_SHA"
+  elif git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null 2>&1; then
+    release_commit="v$VERSION"
+  fi
+  if [[ -n "$release_commit" ]]; then
+    release_commit_date="$(git log -1 --format=%cs "$release_commit")"
+    if [[ "$release_commit_date" == "$NION_RELEASE_DATE" ]]; then
+      pass "AppStream date matches the release commit ($NION_RELEASE_DATE)"
+    else
+      failmsg "AppStream date $NION_RELEASE_DATE does not match the release commit date $release_commit_date"
+    fi
+  else
+    warn "no release tag and not a tagged CI build; AppStream date $NION_RELEASE_DATE is not verified against a release commit"
+  fi
+else
+  warn 'no git repository; AppStream date not verified against a release commit'
+fi
 if [[ "$NION_RELEASE_STATUS" == 'Stable' ]]; then
   grep -Fq "Stable release: $VERSION" README.md && pass 'README stable version' || failmsg 'README stable version mismatch'
 else
@@ -53,14 +82,22 @@ for script in scripts/*.sh packaging/AppRun; do
     failmsg "shell syntax: $script"
   fi
 done
-if python3 - "$VERSION" "$NION_APPSTREAM_RELEASE_TYPE" <<'PY' >/dev/null 2>&1
+if python3 - "$VERSION" "$NION_APPSTREAM_RELEASE_TYPE" "$NION_RELEASE_DATE" <<'PY' >/dev/null 2>&1
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-version, release_type = sys.argv[1:]
+version, release_type, release_date = sys.argv[1:]
 text = Path('data/io.github.jeannesbryan.Nion.metainfo.xml.in').read_text()
 text = text.replace('@NION_VERSION@', version).replace('@APPSTREAM_RELEASE_TYPE@', release_type)
-ET.fromstring(text)
+text = text.replace('@RELEASE_DATE@', release_date)
+leftover = re.findall(r'@[A-Z_]+@', text)
+if leftover:
+    raise SystemExit(f'unsubstituted placeholders: {sorted(set(leftover))}')
+root = ET.fromstring(text)
+release = root.find("./releases/release[@version='%s']" % version)
+if release is None or release.get('date') != release_date:
+    raise SystemExit('template release entry does not carry the manifest date')
 ET.parse('data/nion.gresource.xml')
 PY
 then
@@ -118,6 +155,7 @@ for test in \
   scripts/test-escape-guards-stage2.sh \
   scripts/test-hardening-stage3-2.1.0.sh \
   scripts/test-hardening-stage3-2.2.0.sh \
+  scripts/test-release-date-stage1.sh \
   scripts/test-bridges-stage1.sh; do
   if "$test" >/dev/null; then pass "$(basename "$test")"; else failmsg "$(basename "$test") failed"; fi
 done

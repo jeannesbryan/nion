@@ -167,8 +167,25 @@ ln -sfn usr/share/icons/hicolor/scalable/apps/io.github.jeannesbryan.Nion.svg \
 if command -v desktop-file-validate >/dev/null 2>&1; then
   desktop-file-validate "$APPDIR/usr/share/applications/io.github.jeannesbryan.Nion.desktop"
 fi
+
+# The AppStream release date must come from the manifest, not from whatever the
+# template or a stale build directory still says. The literal 2026-11-01 shipped
+# unchanged in 2.3.14 and 2.3.15, and appstreamcli accepts any well-formed date,
+# so "the validator passed" never proved this.
+metainfo_file="$APPDIR/usr/share/metainfo/io.github.jeannesbryan.Nion.metainfo.xml"
+if grep -q '@RELEASE_DATE@' "$metainfo_file"; then
+  echo "AppStream release date placeholder was not substituted in $metainfo_file" >&2
+  exit 2
+fi
+if ! grep -Fq "version=\"$VERSION\" date=\"$NION_RELEASE_DATE\"" "$metainfo_file"; then
+  echo "AppStream release date is not the manifest date ($NION_RELEASE_DATE) for $VERSION:" >&2
+  grep -F "<release version=\"$VERSION\"" "$metainfo_file" >&2 || echo "  (no <release> entry for $VERSION at all)" >&2
+  echo "If this build directory was configured before RELEASE_DATE existed, run: meson setup build --reconfigure" >&2
+  exit 2
+fi
+
 if command -v appstreamcli >/dev/null 2>&1; then
-  appstreamcli validate "$APPDIR/usr/share/metainfo/io.github.jeannesbryan.Nion.metainfo.xml"
+  appstreamcli validate "$metainfo_file"
 fi
 
 # Record the C library version the bundled libraries were actually built

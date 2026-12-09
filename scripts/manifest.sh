@@ -21,6 +21,7 @@ _nion_manifest_read() {
 NION_VERSION="$(_nion_manifest_read NION_VERSION)"
 NION_RELEASE_STATUS="$(_nion_manifest_read RELEASE_STATUS)"
 NION_APPSTREAM_RELEASE_TYPE="$(_nion_manifest_read APPSTREAM_RELEASE_TYPE)"
+NION_RELEASE_DATE="$(_nion_manifest_read RELEASE_DATE)"
 NION_APPIMAGE_ARCH="$(_nion_manifest_read APPIMAGE_ARCH)"
 NION_TOR_BROWSER_VERSION="$(_nion_manifest_read TOR_BROWSER_VERSION)"
 NION_TOR_DAEMON_VERSION="$(_nion_manifest_read TOR_DAEMON_VERSION)"
@@ -39,6 +40,27 @@ NION_GLIBC_FLOOR="$(_nion_manifest_read GLIBC_FLOOR)"
 [[ "$NION_APPSTREAM_RELEASE_TYPE" =~ ^(stable|development)$ ]] || {
   echo "Invalid APPSTREAM_RELEASE_TYPE: $NION_APPSTREAM_RELEASE_TYPE" >&2; return 1 2>/dev/null || exit 1;
 }
+# The AppStream <release> date. Shape first: a value like 2026-2-8 or 2026-13-01
+# must not reach the metadata just because `date -d` would normalise or reject it.
+[[ "$NION_RELEASE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+  echo "Invalid RELEASE_DATE in manifest (want YYYY-MM-DD): $NION_RELEASE_DATE" >&2
+  return 1 2>/dev/null || exit 1
+}
+# A shape-valid date can still not exist: date -d refuses 2026-02-30 and 2026-13-01.
+_nion_release_date_roundtrip="$(date -d "$NION_RELEASE_DATE" +%F 2>/dev/null || true)"
+if [[ "$_nion_release_date_roundtrip" != "$NION_RELEASE_DATE" ]]; then
+  echo "RELEASE_DATE is not a real calendar date: $NION_RELEASE_DATE" >&2
+  return 1 2>/dev/null || exit 1
+fi
+unset _nion_release_date_roundtrip
+# A release date in the future is always wrong. One day of slack absorbs the
+# spread between the author's timezone and a UTC builder (UTC+13 vs UTC-11).
+_nion_release_date_horizon="$(date -d '+1 day' +%F)"
+if [[ "$NION_RELEASE_DATE" > "$_nion_release_date_horizon" ]]; then
+  echo "RELEASE_DATE is in the future: $NION_RELEASE_DATE (today is $(date +%F))" >&2
+  return 1 2>/dev/null || exit 1
+fi
+unset _nion_release_date_horizon
 [[ "$NION_APPIMAGE_ARCH" == x86_64 ]] || {
   echo "Unsupported APPIMAGE_ARCH: $NION_APPIMAGE_ARCH" >&2; return 1 2>/dev/null || exit 1;
 }
@@ -63,7 +85,7 @@ unset _nion_dep_version
 
 NION_APPIMAGE_BASENAME="NiOn-${NION_VERSION}-${NION_APPIMAGE_ARCH}.AppImage"
 NION_SOURCE_BASENAME="NiOn-${NION_VERSION}-source.tar.gz"
-export NION_VERSION NION_RELEASE_STATUS NION_APPSTREAM_RELEASE_TYPE NION_APPIMAGE_ARCH
+export NION_VERSION NION_RELEASE_STATUS NION_APPSTREAM_RELEASE_TYPE NION_RELEASE_DATE NION_APPIMAGE_ARCH
 export NION_TOR_BROWSER_VERSION NION_TOR_DAEMON_VERSION NION_TOR_SIGNING_FPR NION_TOR_RUNTIME_LAYOUT
 export NION_GTK_MIN_VERSION NION_WEBKITGTK_MIN_VERSION
 export NION_GTK_TESTED_VERSION NION_WEBKITGTK_TESTED_VERSION NION_GLIB_TESTED_VERSION NION_GLIBC_FLOOR

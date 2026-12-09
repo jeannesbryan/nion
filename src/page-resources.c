@@ -189,8 +189,24 @@ other_host_count(const NionPageResources *resources)
 gchar *
 nion_page_resources_summary(const NionPageResources *resources)
 {
+    if (!resources)
+        return g_strdup("Not measured yet.");
+
     guint total = nion_page_resources_total(resources);
     if (total == 0)
+        return g_strdup("Not measured yet.");
+
+    /* A count without a page is not a measurement of a page. Measured
+     * 2026-12-09 in this window: a navigation that fails at the SOCKS proxy
+     * still delivers LOAD_FINISHED (event=3) after the main request has already
+     * been counted, and LOAD_COMMITTED never arrives — so `page_host` is NULL
+     * and the view reports an empty address. The report used to say
+     * "1 request to 1 host." there, which is a number for a page that never
+     * existed. That is the exact claim this feature must not make.
+     *
+     * The counts are still kept (nion_page_resources_set_page_uri only renames
+     * the page), so a navigation that does commit reports them classified. */
+    if (!resources->page_host)
         return g_strdup("Not measured yet.");
 
     guint third = nion_page_resources_third_party(resources);
@@ -204,16 +220,8 @@ nion_page_resources_summary(const NionPageResources *resources)
 
     /* Every request went to the page's own host. Saying so is more useful than
      * a bare count, and it is a claim the counts support. */
-    if (resources->page_host) {
-        return g_strdup_printf("%u %s, all to %s.", total,
-                               requests_word(total), resources->page_host);
-    }
-
-    /* Host of the page still unknown: report the count and the breadth, and do
-     * not guess which of them is first-party. */
-    guint hosts = g_hash_table_size(resources->hosts);
-    return g_strdup_printf("%u %s to %u %s.", total, requests_word(total), hosts,
-                           hosts_word(hosts));
+    return g_strdup_printf("%u %s, all to %s.", total,
+                           requests_word(total), resources->page_host);
 }
 
 static gint
@@ -225,7 +233,10 @@ compare_hosts(gconstpointer a, gconstpointer b)
 gchar *
 nion_page_resources_other_hosts(const NionPageResources *resources)
 {
-    if (!resources || g_hash_table_size(resources->hosts) == 0)
+    /* Same rule as the summary: "other" is a comparison against the page's own
+     * host, so a navigation that never named a page has no list to give. */
+    if (!resources || !resources->page_host ||
+        g_hash_table_size(resources->hosts) == 0)
         return NULL;
 
     GPtrArray *names = g_ptr_array_new();

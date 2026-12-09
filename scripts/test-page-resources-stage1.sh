@@ -283,6 +283,20 @@ PY
 
 MUT_N=0
 
+# A navigation that never committed still delivers LOAD_FINISHED, after one
+# request has been counted. Reporting a number there is the failure the window
+# test caught on 2026-12-09 ("uri= summary=1 request to 1 host.").
+mutate "a count without a page host is reported as a measurement" \
+    '    if (!resources->page_host)
+        return g_strdup("Not measured yet.");
+
+    guint third|||    guint third'
+
+# "Other hosts" without a page is a comparison against nothing.
+mutate "hosts are listed without a page host" \
+    '    if (!resources || !resources->page_host ||
+        g_hash_table_size(resources->hosts) == 0)|||    if (!resources || g_hash_table_size(resources->hosts) == 0)'
+
 # Counting embedded data: URLs as network requests inflates the number.
 mutate "embedded data URLs counted as hosts" \
     '    const gchar *host = g_uri_get_host(parsed);
