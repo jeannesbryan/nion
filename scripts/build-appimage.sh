@@ -106,22 +106,71 @@ if [[ -n "$WEBKIT_DATADIR" && -d "$WEBKIT_DATADIR/webkitgtk-6.0" ]]; then
   cp -a "$WEBKIT_DATADIR/webkitgtk-6.0" "$APPDIR/usr/share/"
 fi
 
-# GIO modules (not always direct ELF dependencies) include TLS/proxy backends.
+# GIO modules are loaded at runtime, not linked, so the TLS and proxy backends
+# have to be shipped. The shipped set is closed and fixed on purpose.
+#
+# It used to be a glob over the host module directory, which made the artifact
+# depend on optional packages the build machine happened to have installed: a
+# host with gvfs shipped two extra modules plus their shared library, the
+# ubuntu-24.04 CI runner did not, and the same tag produced artifacts that
+# differed by about 160 KB compressed. There is no way to reproduce one from
+# the other.
+#
+# gvfs is excluded deliberately: it backs remote virtual filesystems, which a
+# Tor-only browser does not use, and no shipped binary links against it.
+# Every module listed below is required. If the build host lacks one, the build
+# stops: shipping a browser without a TLS backend is worse than not shipping.
 GIO_MODULE_DIR="$(pkg-config --variable=giomoduledir gio-2.0 2>/dev/null || true)"
-if [[ -n "$GIO_MODULE_DIR" && -d "$GIO_MODULE_DIR" ]]; then
-  mkdir -p "$APPDIR/usr/lib/gio/modules"
-  gio_elfs=()
-  for mod in "$GIO_MODULE_DIR"/*.so; do
-    [[ -f "$mod" ]] || continue
-    install -m755 "$mod" "$APPDIR/usr/lib/gio/modules/$(basename "$mod")"
-    gio_elfs+=("$APPDIR/usr/lib/gio/modules/$(basename "$mod")")
-  done
-  if (( ${#gio_elfs[@]} )); then
-    ./scripts/deploy-elf-deps.sh "$APPDIR" "${gio_elfs[@]}"
-    if command -v gio-querymodules >/dev/null; then
-      gio-querymodules "$APPDIR/usr/lib/gio/modules" || true
-    fi
+[[ -n "$GIO_MODULE_DIR" ]] || {
+  echo "Could not resolve the GIO module directory (pkg-config --variable=giomoduledir gio-2.0)." >&2
+  exit 1
+}
+GIO_MODULES=(
+  libgiognutls.so      # gio-tls-backend: the TLS implementation for GIO
+  libgiolibproxy.so    # gio-proxy-resolver: libproxy/environment proxy settings
+  libgiognomeproxy.so  # gio-proxy-resolver: GNOME proxy settings
+  libdconfsettings.so  # gsettings-backend: persistent GSettings storage
+)
+GIO_MODULES_OUT="$APPDIR/usr/lib/gio/modules"
+rm -rf "$GIO_MODULES_OUT"
+mkdir -p "$GIO_MODULES_OUT"
+gio_elfs=()
+gio_missing=()
+for mod in "${GIO_MODULES[@]}"; do
+  src="$GIO_MODULE_DIR/$mod"
+  if [[ ! -f "$src" ]]; then
+    gio_missing+=("$mod")
+    continue
   fi
+  install -m755 "$src" "$GIO_MODULES_OUT/$mod"
+  gio_elfs+=("$GIO_MODULES_OUT/$mod")
+done
+if (( ${#gio_missing[@]} )); then
+  echo "Missing required GIO modules in ${GIO_MODULE_DIR}:" >&2
+  printf '  %s\n' "${gio_missing[@]}" >&2
+  echo "These are shipped at runtime, so the build stops here instead of producing an artifact without a TLS or proxy backend." >&2
+  exit 1
+fi
+./scripts/deploy-elf-deps.sh "$APPDIR" "${gio_elfs[@]}"
+command -v gio-querymodules >/dev/null 2>&1 || {
+  echo "gio-querymodules not found; cannot generate giomodule.cache for the shipped modules." >&2
+  exit 1
+}
+gio-querymodules "$GIO_MODULES_OUT"
+for mod in "${GIO_MODULES[@]}"; do
+  if ! grep -q "^${mod}:" "$GIO_MODULES_OUT/giomodule.cache"; then
+    echo "giomodule.cache does not list $mod; gio-querymodules produced:" >&2
+    sed 's/^/  /' "$GIO_MODULES_OUT/giomodule.cache" >&2
+    exit 1
+  fi
+done
+# The shipped directory must contain exactly the declared modules plus the
+# generated cache. Anything else means the closed set leaked again.
+expected_gio=("${GIO_MODULES[@]}" giomodule.cache)
+if ! diff -u <(printf '%s\n' "${expected_gio[@]}" | sort) \
+             <(find "$GIO_MODULES_OUT" -maxdepth 1 -type f -printf '%f\n' | sort); then
+  echo "Shipped GIO module set differs from the declared set (see diff above)." >&2
+  exit 1
 fi
 
 # AppStream metadata is generated from the canonical manifest by Meson and

@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.3.17 — Stable
+
+An AppImage whose contents depended on which optional packages the build machine had installed.
+
+### GIO modules were copied with a glob over the host directory
+
+`scripts/build-appimage.sh` shipped the GIO modules with
+`for mod in "$GIO_MODULE_DIR"/*.so`. Every module the build host happened to
+have went into the artifact.
+
+The two builds of 2.3.16 show what that means in practice. Built on a desktop
+host with gvfs installed, the AppImage carried six modules: the four below plus
+`libgioremote-volume-monitor.so` and `libgvfsdbus.so`, and the ELF dependency
+pass pulled their shared library `libgvfscommon.so` after them. The same commit
+built on the `ubuntu-24.04` CI runner carried four. The artifact published from
+CI was 159744 bytes smaller compressed than the one validated locally, and no
+build recipe could turn one into the other.
+
+The module set is now a closed list, declared in the build script:
+`libgiognutls.so` (TLS), `libgiolibproxy.so` and `libgiognomeproxy.so` (proxy
+resolution) and `libdconfsettings.so` (GSettings storage). gvfs is excluded on
+purpose: it backs remote virtual filesystems, which a Tor-only browser does not
+use, and nothing links against it.
+
+The build no longer degrades quietly. A missing module stops the build and is
+named in the error, `gio-querymodules` is required rather than optional, the
+generated cache must list every shipped module, and the shipped directory must
+contain exactly the declared set.
+
+`scripts/test-appimage.sh` now holds the built artifact to that contract: exact
+set, a cache entry and backend kind per module, `dlopen` with `RTLD_NOW`, and no
+unresolved symbols. Run against the 2.3.16 AppImage it fails on the two gvfs
+modules, which is what the guard is for.
+
 ## 2.3.16 — Stable
 
 A release date that was not the date of the release.
