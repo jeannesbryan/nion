@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.3.18 — Stable
+
+The bundled Tor daemon was one security release behind.
+
+### Tor Expert Bundle 16.0.3 → 16.0.4 (Tor 0.4.9.17 → 0.4.9.18)
+
+`release/manifest/TOR_BROWSER_VERSION` and `release/manifest/TOR_DAEMON_VERSION`
+still pinned the 16.0.3 bundle, which carries Tor 0.4.9.17. Tor 0.4.9.18 was
+published on 2026-12-02, and 16.0.4 is the first Expert Bundle to ship it.
+
+Three of its fixes matter to a browser that never runs a relay:
+
+- **bug 41497** — v3 onion addresses must actually name version 3. Otherwise
+  someone can hand out dozens of spellings of the same address, each claiming a
+  different version, and use them later to tell users apart.
+- **bug 41321** — with `SafeLogging` set, a malformed hsv3 authentication key
+  file could copy key fragments into the log.
+- **TROVE-2026-074** — the P-224 TLS group is now optional, which only bites a
+  daemon built against OpenSSL 4.x; this bundle still links OpenSSL 3.5.10
+  (16.0.3 carried 3.5.9).
+
+The `sekhmet` directory authority replaces `bastet` (ticket 41495). No line of
+NiOn's own code changed for this release.
+
+### Provenance, measured rather than asserted
+
+`scripts/fetch-tor-runtime.sh` verifies the archive before it replaces the
+runtime, and the result was checked by hand as well:
+
+- sha256 `a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7`,
+  identical to the line in the project's `sha256sums-signed-build.txt`;
+- GPG `Good signature from "Tor Browser Developers (signing key)"`, subkey
+  `022DA248432D2A0E0F54E65E316C1FACD62D07D9`, primary fingerprint
+  `EF6E286DDA85EA2A4BA7DE684E2C6E8793298290` (the pinned fingerprint);
+- `runtime/tor/tor --version` reports `Tor version 0.4.9.18 (git-5c3821948ec0b73c)`;
+- `runtime/tor/MANIFEST.ini` records the new source URL, and
+  `scripts/release-preflight.sh` re-checks that manifest against the runtime it
+  actually finds before an artifact is published.
+
 ## 2.3.17 — Stable
 
 An AppImage whose contents depended on which optional packages the build machine had installed.
