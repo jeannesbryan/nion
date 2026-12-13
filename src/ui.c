@@ -2204,6 +2204,108 @@ void action_reader_mode(GSimpleAction *action, GVariant *parameter, gpointer use
     nion_reader_toggle(tab);
 }
 
+/* ---- v2.4.0 #4: Reader typography ----
+ *
+ * The menu is the whole UI: one action per direction, no new dialog. Each action
+ * moves one value inside the bound declared in src/reader.h, writes the
+ * preferences, and re-renders the sheet only when Reader is already on —
+ * changing text size must not switch Reader on by itself.
+ */
+static void nion_reader_commit(NionApp *app)
+{
+    NionReaderPrefs prefs = nion_reader_prefs_from_app(app);
+    app->reader_font_px = prefs.font_px;
+    app->reader_measure_em = prefs.measure_em;
+    app->reader_theme = prefs.theme;
+
+    /* No-op in a Private Window: its preferences stay in memory. */
+    nion_save_preferences(app);
+
+    gchar *text = g_strdup_printf("● READER — %dpx text, %dem column, %s theme",
+                                  prefs.font_px, prefs.measure_em,
+                                  nion_reader_theme_id(prefs.theme));
+    nion_set_status(app, text);
+    g_free(text);
+
+    NionTab *tab = nion_current_tab(app);
+    if (tab)
+        nion_reader_refresh(tab);
+}
+
+void action_reader_font_larger(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    NionApp *app = user_data;
+    if (!app)
+        return;
+    NionReaderPrefs prefs = nion_reader_prefs_from_app(app);
+    app->reader_font_px = MIN(prefs.font_px + NION_READER_FONT_STEP_PX,
+                             NION_READER_FONT_MAX_PX);
+    nion_reader_commit(app);
+}
+
+void action_reader_font_smaller(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    NionApp *app = user_data;
+    if (!app)
+        return;
+    NionReaderPrefs prefs = nion_reader_prefs_from_app(app);
+    app->reader_font_px = MAX(prefs.font_px - NION_READER_FONT_STEP_PX,
+                             NION_READER_FONT_MIN_PX);
+    nion_reader_commit(app);
+}
+
+void action_reader_measure_wider(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    NionApp *app = user_data;
+    if (!app)
+        return;
+    NionReaderPrefs prefs = nion_reader_prefs_from_app(app);
+    app->reader_measure_em = MIN(prefs.measure_em + NION_READER_MEASURE_STEP_EM,
+                                NION_READER_MEASURE_MAX_EM);
+    nion_reader_commit(app);
+}
+
+void action_reader_measure_narrower(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    NionApp *app = user_data;
+    if (!app)
+        return;
+    NionReaderPrefs prefs = nion_reader_prefs_from_app(app);
+    app->reader_measure_em = MAX(prefs.measure_em - NION_READER_MEASURE_STEP_EM,
+                                NION_READER_MEASURE_MIN_EM);
+    nion_reader_commit(app);
+}
+
+static void nion_reader_set_theme(NionApp *app, NionReaderTheme theme)
+{
+    if (!app)
+        return;
+    app->reader_theme = theme;
+    nion_reader_commit(app);
+}
+
+void action_reader_theme_light(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    nion_reader_set_theme(user_data, NION_READER_THEME_LIGHT);
+}
+
+void action_reader_theme_dark(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    nion_reader_set_theme(user_data, NION_READER_THEME_DARK);
+}
+
+void action_reader_theme_sepia(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    nion_reader_set_theme(user_data, NION_READER_THEME_SEPIA);
+}
+
 static void nion_find_set_result(NionApp *app, const gchar *text)
 {
     if (app && app->find_match_label)
@@ -3082,6 +3184,21 @@ void nion_build_ui(NionApp *app)
     g_menu_append(menu, "Bridges (Censorship Circumvention)…", "win.bridges");
     g_menu_append(menu, "Find in Page", "win.find");
     g_menu_append(menu, "Reader Mode", "win.reader-mode");
+    /* v2.4.0 #4: Reader typography lives in a submenu, next to the toggle it
+     * modifies. No new dialog, and no accelerators to learn. */
+    GMenu *reader_menu = g_menu_new();
+    g_menu_append(reader_menu, "Larger Text", "win.reader-font-larger");
+    g_menu_append(reader_menu, "Smaller Text", "win.reader-font-smaller");
+    g_menu_append(reader_menu, "Wider Column", "win.reader-measure-wider");
+    g_menu_append(reader_menu, "Narrower Column", "win.reader-measure-narrower");
+    GMenu *reader_theme_menu = g_menu_new();
+    g_menu_append(reader_theme_menu, "Light", "win.reader-theme-light");
+    g_menu_append(reader_theme_menu, "Dark", "win.reader-theme-dark");
+    g_menu_append(reader_theme_menu, "Sepia", "win.reader-theme-sepia");
+    g_menu_append_submenu(reader_menu, "Theme", G_MENU_MODEL(reader_theme_menu));
+    g_object_unref(reader_theme_menu);
+    g_menu_append_submenu(menu, "Reader Text", G_MENU_MODEL(reader_menu));
+    g_object_unref(reader_menu);
     g_menu_append(menu, "Reload Without Cache", "win.hard-reload");
     GMenu *zoom_menu = g_menu_new();
     g_menu_append(zoom_menu, "Zoom In", "win.zoom-in");

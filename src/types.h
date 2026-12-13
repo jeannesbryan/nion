@@ -122,6 +122,14 @@ typedef enum {
     NION_SECURITY_SAFEST,
 } NionSecurityLevel;
 
+/* v2.4.0 #4: Reader view typography. An enum rather than a free-form string so
+ * a theme can never be pasted into a generated stylesheet. */
+typedef enum {
+    NION_READER_THEME_LIGHT = 0,
+    NION_READER_THEME_DARK,
+    NION_READER_THEME_SEPIA,
+} NionReaderTheme;
+
 struct _NionTab {
     NionApp *app;
     GtkWidget *page;
@@ -419,6 +427,12 @@ struct _NionApp {
     gboolean block_third_party_cookies;
     NionSecurityLevel security_level;
     gchar *search_engine;
+    /* v2.4.0 #4: Reader view typography, persisted with the preferences. Values
+     * are kept inside the bounds in src/reader.h; anything else is replaced by
+     * the default when read from disk. */
+    gint reader_font_px;
+    gint reader_measure_em;
+    NionReaderTheme reader_theme;
     gboolean previous_shutdown_clean;
     gboolean restored_previous_session;
     gboolean crash_recovery_decision_pending;

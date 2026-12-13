@@ -12,6 +12,7 @@
 #include "per-site.h"
 #include "session.h"
 #include "settings.h"
+#include "reader.h"
 
 /* UI/status operations that still live in main.c (Phase 6, NiOn 2.0.0).
  * main.c registers implementations via nion_settings_set_callbacks() so
@@ -88,6 +89,9 @@ void nion_load_preferences(NionApp *app)
     app->security_level = NION_SECURITY_STANDARD;
     g_clear_pointer(&app->search_engine, g_free);
     app->search_engine = g_strdup("duckduckgo");
+    app->reader_font_px = NION_READER_FONT_DEFAULT_PX;
+    app->reader_measure_em = NION_READER_MEASURE_DEFAULT_EM;
+    app->reader_theme = NION_READER_THEME_LIGHT;
 
     if (g_file_test(app->preferences_file, G_FILE_TEST_EXISTS) &&
         !nion_profile_file_within_limit(app->preferences_file,
@@ -161,6 +165,54 @@ void nion_load_preferences(NionApp *app)
 
     g_key_file_free(key_file);
 
+    if (g_key_file_has_key(key_file, "Reader", "font-px", NULL)) {
+        error = NULL;
+        gint value = g_key_file_get_integer(key_file, "Reader", "font-px", &error);
+        if (error) {
+            valid = FALSE;
+            g_clear_error(&error);
+        } else {
+            app->reader_font_px = value;
+        }
+    }
+
+    if (g_key_file_has_key(key_file, "Reader", "measure-em", NULL)) {
+        error = NULL;
+        gint value = g_key_file_get_integer(key_file, "Reader", "measure-em", &error);
+        if (error) {
+            valid = FALSE;
+            g_clear_error(&error);
+        } else {
+            app->reader_measure_em = value;
+        }
+    }
+
+    if (g_key_file_has_key(key_file, "Reader", "theme", NULL)) {
+        error = NULL;
+        gchar *theme = g_key_file_get_string(key_file, "Reader", "theme", &error);
+        NionReaderTheme parsed = NION_READER_THEME_LIGHT;
+        if (error || !nion_reader_theme_parse(theme, &parsed)) {
+            valid = FALSE;
+            g_clear_error(&error);
+        } else {
+            app->reader_theme = parsed;
+        }
+        g_free(theme);
+    }
+
+    /* Bounds are enforced on the way in, not at every use: a file edited by hand
+     * must not be able to produce unreadable text. Out-of-range numbers become
+     * the default rather than being clamped to the nearest edge. */
+    NionReaderPrefs reader_prefs = {
+        .font_px = app->reader_font_px,
+        .measure_em = app->reader_measure_em,
+        .theme = app->reader_theme,
+    };
+    nion_reader_prefs_sanitize(&reader_prefs);
+    app->reader_font_px = reader_prefs.font_px;
+    app->reader_measure_em = reader_prefs.measure_em;
+    app->reader_theme = reader_prefs.theme;
+
     if (!valid) {
         nion_quarantine_profile_file(app->preferences_file, "preferences");
         app->restore_session = TRUE;
@@ -168,10 +220,13 @@ void nion_load_preferences(NionApp *app)
         app->security_level = NION_SECURITY_STANDARD;
         g_clear_pointer(&app->search_engine, g_free);
         app->search_engine = g_strdup("duckduckgo");
+        app->reader_font_px = NION_READER_FONT_DEFAULT_PX;
+        app->reader_measure_em = NION_READER_MEASURE_DEFAULT_EM;
+        app->reader_theme = NION_READER_THEME_LIGHT;
     }
 }
 
-static void nion_save_preferences(NionApp *app)
+void nion_save_preferences(NionApp *app)
 {
     if (!app || app->is_private || !app->preferences_file)
         return;
@@ -183,6 +238,13 @@ static void nion_save_preferences(NionApp *app)
                           nion_security_level_id(app->security_level));
     g_key_file_set_string(key_file, "Search", "engine",
                           app->search_engine ? app->search_engine : "duckduckgo");
+    /* v2.4.0 #4: written through the same sanitizer the reader uses, so what is
+     * on disk is always a value the reader can apply. */
+    NionReaderPrefs reader_prefs = nion_reader_prefs_from_app(app);
+    g_key_file_set_integer(key_file, "Reader", "font-px", reader_prefs.font_px);
+    g_key_file_set_integer(key_file, "Reader", "measure-em", reader_prefs.measure_em);
+    g_key_file_set_string(key_file, "Reader", "theme",
+                          nion_reader_theme_id(reader_prefs.theme));
     nion_write_key_file_atomic(key_file, app->preferences_file);
     g_key_file_free(key_file);
 }

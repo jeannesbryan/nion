@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.3.21 — Development
+
+Reader Mode stops being one fixed page. Text size, column width and theme are
+now adjustable from ☰ → **Reader Text**, and remembered between sessions:
+
+| control | values | default |
+|---|---|---|
+| text size | 14–32 px, steps of 2 | 19 px |
+| column width | 26–60 em, steps of 4 | 38 em |
+| theme | light / dark / sepia | light |
+
+Out-of-range values are replaced by the default when the preferences are read,
+not clamped to the nearest edge: a file edited by hand that says `font-px=1`
+means "I do not know", not "the smallest text that exists". The same bounds are
+applied when the stylesheet is built, so a caller that skips the sanitiser still
+cannot put 4000px text on a page.
+
+The theme is an enum, never a string from disk, so nothing a user or a file
+supplies can reach CSS syntax. The generated block is appended to the resource
+stylesheet; the attachment path is unchanged (`remove_all_style_sheets`, then
+attach), so `nion_reader_refresh()` re-renders an open page through the same
+code the toggle uses and cannot switch Reader on by itself.
+
+Changing a value writes the preferences immediately (no-op in a Private Window,
+which keeps them in memory) and reports the new state in the status bar:
+`● READER — 21px text, 42em column, dark theme`.
+
+`scripts/test-reader-prefs-stage1.sh` links the real src/reader.c: 87 checks over
+bounds, identifiers, palettes and the generated sheet, also under
+AddressSanitizer, plus wiring assertions (one attachment path, seven registered
+actions, menu entries, persisted keys, Private Window refusal). Six mutations, all
+caught: font bound dropped, column bound dropped, stylesheet trusting its caller,
+palette ignored, measure written as px, theme parser accepting unknown ids.
+
 ## 2.3.20 — Development
 
 Safer stops running JavaScript on pages that are not encrypted. Until now the

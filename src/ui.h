@@ -77,6 +77,14 @@ void action_zoom_in(GSimpleAction *action, GVariant *parameter, gpointer user_da
 void action_zoom_out(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 void action_zoom_reset(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 void action_reader_mode(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+/* v2.4.0 #4: Reader typography (text size, column width, theme). */
+void action_reader_font_larger(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+void action_reader_font_smaller(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+void action_reader_measure_wider(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+void action_reader_measure_narrower(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+void action_reader_theme_light(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+void action_reader_theme_dark(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+void action_reader_theme_sepia(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 void action_find(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 void action_print(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 void action_fullscreen(GSimpleAction *action, GVariant *parameter, gpointer user_data);

@@ -9,6 +9,10 @@
  * (extracted from src/main.c, Phase 6, NiOn 2.0.0). */
 
 void nion_load_preferences(NionApp *app);
+/* Persist the preferences now (Reader controls in v2.4.0 #4 change a value from
+ * the menu and need it on disk before the next window opens). No-op in a
+ * Private Window, which keeps its values in memory only. */
+void nion_save_preferences(NionApp *app);
 const gchar *nion_security_level_label(NionSecurityLevel level);
 
 /* Public GAction handler (registered by main.c's action table). */
