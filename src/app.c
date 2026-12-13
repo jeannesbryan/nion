@@ -453,6 +453,7 @@ void nion_prepare_dirs(NionApp *app)
     app->session_file = g_build_filename(app->data_dir, "session.ini", NULL);
     app->downloads_file = g_build_filename(app->data_dir, "downloads.ini", NULL);
     app->bookmarks_file = g_build_filename(app->data_dir, "bookmarks.ini", NULL);
+    app->tab_groups_file = g_build_filename(app->data_dir, "tab-groups.ini", NULL);
     /* Local browsing history. Private Windows deliberately never receive this
      * path (see nion_open_private_window), so they cannot write a trail. */
     app->history_file = g_build_filename(app->data_dir, "history.ini", NULL);
@@ -650,6 +651,7 @@ static gboolean nion_free_private_app_idle(gpointer user_data)
     g_clear_pointer(&app->download_dir, g_free);
     g_clear_pointer(&app->preferences_file, g_free);
     g_clear_pointer(&app->bookmarks_file, g_free);
+    g_clear_pointer(&app->tab_groups_file, g_free);
     g_clear_pointer(&app->history_file, g_free);
     g_clear_pointer(&app->reading_list_file, g_free);
 
@@ -901,6 +903,7 @@ static void nion_cleanup(NionApp *app)
     g_clear_pointer(&app->session_file, g_free);
     g_clear_pointer(&app->downloads_file, g_free);
     g_clear_pointer(&app->bookmarks_file, g_free);
+    g_clear_pointer(&app->tab_groups_file, g_free);
     g_clear_pointer(&app->history_file, g_free);
     g_clear_pointer(&app->reading_list_file, g_free);
     if (app->reading_list)

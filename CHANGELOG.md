@@ -1,5 +1,49 @@
 # Changelog
 
+## 2.3.24 — Development
+
+Named sets of tabs, deliberately the cheap 80%: a name and a list of addresses.
+There is no tree, no colour and no drag-and-drop, and the tab strip is untouched
+(it is a `GtkNotebook`; real grouping would mean rewriting it).
+
+- ☰ → **Save Tabs as Group…** stores the addresses of the open tabs under a name.
+  Saving the same name again replaces that group, so a group is a name for a set
+  rather than a growing pile of near-copies.
+- ☰ → **Open Tab Group…** lists the saved groups with how many tabs each holds;
+  **Open** opens all of them as new tabs, **Delete** removes the group.
+- **Pinned tabs are left out**, and the dialog says so: they belong to the
+  session, not to a reading set.
+- A **Private Window refuses to save groups** — `tab_groups_file` is NULL there,
+  so a private window cannot write its addresses anywhere.
+
+### What a group is not
+
+- The name is **display text only**. It is never a path component and never a key
+  in the file, so a group called `../../escaped` creates nothing outside the
+  storage directory. The test asserts the directory still holds exactly one file.
+- Addresses are validated with the same predicate the address bar uses **both
+  when the group is written and when it is read**. A hand-edited file cannot make
+  NiOn load something it would otherwise refuse.
+- A group that ends up with **no usable address is dropped and counted**, never
+  offered as an entry that opens nothing.
+- A file from a newer NiOn is refused rather than guessed at; a missing file is an
+  empty list, not an error.
+
+### Tests
+
+`scripts/test-tab-groups-stage1.sh`: 41 checks (also under AddressSanitizer) over
+names, the round trip, both validation directions, a hand-edited file, and the
+no-path rule; plus wiring (menu reachable, pinned excluded, all addresses opened,
+private windows refused). Six mutations, all caught: name bound removed, control
+characters kept, write-side validation removed, read-side validation removed,
+empty groups kept, missing file treated as an error.
+
+> One assertion exists because a mutation survived without it: removing the
+> write-side validation changed nothing observable, because the reader validates
+> too and hid it. The harness now reads the written file as text and asserts the
+> refused address is not in it. A guard covered by another guard still needs its
+> own evidence.
+
 ## 2.3.23 — Development
 
 A restored tab opens where you left it. The session file used to keep the URI,

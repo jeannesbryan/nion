@@ -20,6 +20,7 @@
 #include "bookmarks.h"
 #include "downloads.h"
 #include "settings.h"
+#include "tab-groups.h"
 #include "bridge.h"
 #include "site-data.h"
 #include "app.h"
@@ -2306,6 +2307,386 @@ void action_reader_theme_sepia(GSimpleAction *action, GVariant *parameter, gpoin
     nion_reader_set_theme(user_data, NION_READER_THEME_SEPIA);
 }
 
+/* ---- v2.4.0 #6: named tab groups ----
+ *
+ * The cheap 80%: a name and a list of addresses. The name is display text only —
+ * it is never a path and never a key in the file — and every address goes through
+ * the same validator the address bar uses when the group is saved and again when
+ * it is opened.
+ */
+
+static GPtrArray *nion_tab_groups_loaded(NionApp *app)
+{
+    GPtrArray *groups = g_ptr_array_new_with_free_func(
+        (GDestroyNotify)nion_tab_group_free);
+    if (!app || !app->tab_groups_file)
+        return groups;
+
+    NionTabGroupStats stats;
+    GError *error = NULL;
+    if (!nion_tab_groups_read(app->tab_groups_file, groups, &stats, &error)) {
+        g_warning("tab groups: %s", error ? error->message : "unreadable file");
+        g_clear_error(&error);
+        g_ptr_array_set_size(groups, 0);
+    }
+    return groups;
+}
+
+/* The addresses a group should contain. Pinned tabs are skipped on purpose: they
+ * belong to the session, not to a reading set. The internal home page and error
+ * pages have no address to remember, so they are skipped too. */
+static GPtrArray *nion_tab_group_collect(NionApp *app, guint *pinned_skipped)
+{
+    GPtrArray *uris = g_ptr_array_new_with_free_func(g_free);
+    if (pinned_skipped)
+        *pinned_skipped = 0;
+    if (!app || !app->notebook)
+        return uris;
+
+    gint pages = gtk_notebook_get_n_pages(GTK_NOTEBOOK(app->notebook));
+    for (gint i = 0; i < pages; i++) {
+        GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), i);
+        NionTab *tab = page ? g_object_get_data(G_OBJECT(page), "nion-tab") : NULL;
+        if (!tab || tab->home_page || tab->error_page)
+            continue;
+        if (tab->pinned) {
+            if (pinned_skipped)
+                (*pinned_skipped)++;
+            continue;
+        }
+        const gchar *uri = nion_tab_recorded_uri(tab);
+        if (!uri || !*uri)
+            continue;
+        gboolean duplicate = FALSE;
+        for (guint u = 0; u < uris->len; u++) {
+            if (g_strcmp0(g_ptr_array_index(uris, u), uri) == 0) {
+                duplicate = TRUE;
+                break;
+            }
+        }
+        if (!duplicate)
+            g_ptr_array_add(uris, g_strdup(uri));
+    }
+    return uris;
+}
+
+static void nion_tab_groups_save(NionApp *app, const gchar *raw_name, GtkWindow *dialog)
+{
+    gchar *name = nion_tab_group_clean_name(raw_name);
+    if (!name) {
+        nion_set_status(app, "● TAB GROUP NEEDS A NAME");
+        return;
+    }
+
+    guint pinned = 0;
+    GPtrArray *uris = nion_tab_group_collect(app, &pinned);
+    if (uris->len == 0) {
+        g_ptr_array_free(uris, TRUE);
+        g_free(name);
+        nion_set_status(app, "● NOTHING TO SAVE — NO ADDRESSED, UNPINNED TABS");
+        return;
+    }
+
+    GPtrArray *groups = nion_tab_groups_loaded(app);
+
+    /* Saving the same name twice replaces the earlier group: a group is a name for
+     * a set, and two groups with one name would be indistinguishable in the list. */
+    for (guint i = 0; i < groups->len; i++) {
+        NionTabGroup *existing = g_ptr_array_index(groups, i);
+        if (existing && g_strcmp0(existing->name, name) == 0) {
+            g_ptr_array_remove_index(groups, i);
+            break;
+        }
+    }
+
+    if (groups->len >= NION_MAX_TAB_GROUPS) {
+        g_ptr_array_free(uris, TRUE);
+        g_ptr_array_free(groups, TRUE);
+        g_free(name);
+        nion_set_status(app, "● TAB GROUP LIMIT REACHED — DELETE ONE FIRST");
+        return;
+    }
+
+    NionTabGroup *group = g_new0(NionTabGroup, 1);
+    group->name = g_strdup(name);
+    group->n_uris = uris->len;
+    group->uris = (gchar **)g_ptr_array_free(uris, FALSE);
+    g_ptr_array_add(groups, group);
+
+    GError *error = NULL;
+    guint stored = nion_tab_groups_write(app->tab_groups_file, groups, &error);
+    if (error) {
+        gchar *text = g_strdup_printf("● TAB GROUP NOT SAVED — %s",
+                                      error->message ? error->message : "write failed");
+        nion_set_status(app, text);
+        g_free(text);
+        g_clear_error(&error);
+    } else {
+        gchar *text = g_strdup_printf("● TAB GROUP SAVED — %s (%u tabs%s)",
+                                      name, stored ? group->n_uris : 0,
+                                      pinned ? ", pinned tabs left out" : "");
+        nion_set_status(app, text);
+        g_free(text);
+    }
+
+    g_ptr_array_free(groups, TRUE);
+    g_free(name);
+    if (dialog)
+        gtk_window_destroy(dialog);
+}
+
+static void on_tab_group_save_clicked(GtkButton *button, gpointer user_data)
+{
+    (void)button;
+    NionApp *app = user_data;
+    GtkWindow *dialog = g_object_get_data(G_OBJECT(app->window), "nion-tab-group-dialog");
+    GtkWidget *entry = g_object_get_data(G_OBJECT(app->window), "nion-tab-group-entry");
+    if (!dialog || !entry)
+        return;
+    nion_tab_groups_save(app, gtk_editable_get_text(GTK_EDITABLE(entry)), dialog);
+}
+
+static void on_tab_group_cancel_clicked(GtkButton *button, gpointer user_data)
+{
+    (void)button;
+    NionApp *app = user_data;
+    GtkWindow *dialog = g_object_get_data(G_OBJECT(app->window), "nion-tab-group-dialog");
+    if (dialog)
+        gtk_window_destroy(dialog);
+}
+
+void action_save_tab_group(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    NionApp *app = user_data;
+    if (!app || !app->window)
+        return;
+
+    /* A Private Window has no tab_groups_file at all: saving there would put that
+     * window's addresses on disk, which is the trail the window exists to avoid. */
+    if (!app->tab_groups_file) {
+        nion_set_status(app, "● TAB GROUPS ARE NOT SAVED FROM A PRIVATE WINDOW");
+        return;
+    }
+
+    GtkWindow *existing = g_object_get_data(G_OBJECT(app->window), "nion-tab-group-dialog");
+    if (existing) {
+        gtk_window_present(existing);
+        return;
+    }
+
+    GtkWidget *window = gtk_window_new();
+    gtk_window_set_title(GTK_WINDOW(window), "Save Tabs as Group");
+    gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(app->window));
+    gtk_window_set_modal(GTK_WINDOW(window), TRUE);
+    gtk_window_set_resizable(GTK_WINDOW(window), FALSE);
+    gtk_window_set_default_size(GTK_WINDOW(window), 460, -1);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    gtk_widget_set_margin_top(box, 18);
+    gtk_widget_set_margin_bottom(box, 18);
+    gtk_widget_set_margin_start(box, 18);
+    gtk_widget_set_margin_end(box, 18);
+    gtk_window_set_child(GTK_WINDOW(window), box);
+
+    GtkWidget *heading = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(heading), "<b>Name this set of tabs</b>");
+    gtk_label_set_xalign(GTK_LABEL(heading), 0.0f);
+    gtk_box_append(GTK_BOX(box), heading);
+
+    GtkWidget *entry = gtk_entry_new();
+    gtk_editable_set_text(GTK_EDITABLE(entry), "Reading");
+    gtk_editable_select_region(GTK_EDITABLE(entry), 0, -1);
+    gtk_box_append(GTK_BOX(box), entry);
+
+    GtkWidget *note = gtk_label_new("Pinned tabs are not included; they belong to the session.");
+    gtk_label_set_xalign(GTK_LABEL(note), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(note), TRUE);
+    gtk_widget_add_css_class(note, "nion-muted");
+    gtk_box_append(GTK_BOX(box), note);
+
+    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_halign(buttons, GTK_ALIGN_END);
+    GtkWidget *cancel = gtk_button_new_with_label("Cancel");
+    GtkWidget *save = gtk_button_new_with_label("Save");
+    gtk_widget_add_css_class(save, "suggested-action");
+    gtk_box_append(GTK_BOX(buttons), cancel);
+    gtk_box_append(GTK_BOX(buttons), save);
+    gtk_box_append(GTK_BOX(box), buttons);
+
+    g_object_set_data(G_OBJECT(app->window), "nion-tab-group-dialog", window);
+    g_object_set_data(G_OBJECT(app->window), "nion-tab-group-entry", entry);
+    g_signal_connect(cancel, "clicked", G_CALLBACK(on_tab_group_cancel_clicked), app);
+    g_signal_connect(save, "clicked", G_CALLBACK(on_tab_group_save_clicked), app);
+    g_signal_connect_swapped(entry, "activate",
+                             G_CALLBACK(on_tab_group_save_clicked), app);
+
+    gtk_window_present(GTK_WINDOW(window));
+    gtk_widget_grab_focus(entry);
+}
+
+static void nion_tab_groups_render(NionApp *app, GtkWidget *list);
+static void on_tab_group_open_all_clicked(GtkButton *button, gpointer user_data);
+
+static void on_tab_group_delete_clicked(GtkButton *button, gpointer user_data)
+{
+    NionApp *app = user_data;
+    GtkWidget *list = g_object_get_data(G_OBJECT(button), "nion-group-list");
+    const gchar *name = g_object_get_data(G_OBJECT(button), "nion-group-name");
+    GtkWindow *window = g_object_get_data(G_OBJECT(button), "nion-group-window");
+    if (!app || !name)
+        return;
+
+    GPtrArray *groups = nion_tab_groups_loaded(app);
+    for (guint i = 0; i < groups->len; i++) {
+        NionTabGroup *group = g_ptr_array_index(groups, i);
+        if (group && g_strcmp0(group->name, name) == 0) {
+            g_ptr_array_remove_index(groups, i);
+            break;
+        }
+    }
+    GError *error = NULL;
+    nion_tab_groups_write(app->tab_groups_file, groups, &error);
+    g_clear_error(&error);
+    g_ptr_array_free(groups, TRUE);
+
+    nion_set_status(app, "● TAB GROUP DELETED");
+    if (list)
+        nion_tab_groups_render(app, list);
+    (void)window;
+}
+
+static void nion_tab_groups_render(NionApp *app, GtkWidget *list)
+{
+    GtkWidget *child = gtk_widget_get_first_child(list);
+    while (child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(child);
+        gtk_box_remove(GTK_BOX(list), child);
+        child = next;
+    }
+
+    GPtrArray *groups = nion_tab_groups_loaded(app);
+    if (groups->len == 0) {
+        GtkWidget *empty = gtk_label_new("No groups saved yet. Use ☰ → Save Tabs as Group…");
+        gtk_label_set_xalign(GTK_LABEL(empty), 0.0f);
+        gtk_widget_add_css_class(empty, "nion-muted");
+        gtk_box_append(GTK_BOX(list), empty);
+        g_ptr_array_free(groups, TRUE);
+        return;
+    }
+
+    for (guint i = 0; i < groups->len; i++) {
+        NionTabGroup *group = g_ptr_array_index(groups, i);
+        if (!group)
+            continue;
+
+        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        GtkWidget *label = gtk_label_new(NULL);
+        gchar *markup = g_markup_printf_escaped("<b>%s</b> — %u tab%s",
+                                               group->name, group->n_uris,
+                                               group->n_uris == 1 ? "" : "s");
+        gtk_label_set_markup(GTK_LABEL(label), markup);
+        g_free(markup);
+        gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+        gtk_widget_set_hexpand(label, TRUE);
+        gtk_box_append(GTK_BOX(row), label);
+
+        /* One button that opens the whole group. Opening only the first address
+         * would make the button mean something the feature does not. */
+        GtkWidget *open = gtk_button_new_with_label("Open");
+        gtk_widget_add_css_class(open, "suggested-action");
+        g_object_set_data(G_OBJECT(open), "nion-group-name", group->name);
+        g_signal_connect(open, "clicked", G_CALLBACK(on_tab_group_open_all_clicked), app);
+        gtk_box_append(GTK_BOX(row), open);
+
+        GtkWidget *del = gtk_button_new_with_label("Delete");
+        gtk_widget_add_css_class(del, "destructive-action");
+        g_object_set_data(G_OBJECT(del), "nion-group-name", group->name);
+        g_object_set_data(G_OBJECT(del), "nion-group-list", list);
+        g_signal_connect(del, "clicked", G_CALLBACK(on_tab_group_delete_clicked), app);
+        gtk_box_append(GTK_BOX(row), del);
+
+        gtk_box_append(GTK_BOX(list), row);
+    }
+    g_ptr_array_free(groups, TRUE);
+}
+
+/* Opens every address in one group. One window cannot keep the group alive after
+ * the dialog closes, so the addresses are re-read and opened in order. */
+static void on_tab_group_open_all_clicked(GtkButton *button, gpointer user_data)
+{
+    NionApp *app = user_data;
+    const gchar *name = g_object_get_data(G_OBJECT(button), "nion-group-name");
+    if (!app || !name)
+        return;
+
+    GPtrArray *groups = nion_tab_groups_loaded(app);
+    guint opened = 0;
+    for (guint i = 0; i < groups->len; i++) {
+        NionTabGroup *group = g_ptr_array_index(groups, i);
+        if (!group || g_strcmp0(group->name, name) != 0)
+            continue;
+        for (guint u = 0; u < group->n_uris; u++) {
+            nion_new_tab(app, group->uris[u], FALSE);
+            opened++;
+        }
+        break;
+    }
+    g_ptr_array_free(groups, TRUE);
+
+    gchar *text = g_strdup_printf("● TAB GROUP OPENED — %u tab%s", opened,
+                                  opened == 1 ? "" : "s");
+    nion_set_status(app, text);
+    g_free(text);
+}
+
+void action_open_tab_groups(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    NionApp *app = user_data;
+    if (!app || !app->window)
+        return;
+
+    GtkWindow *existing = g_object_get_data(G_OBJECT(app->window), "nion-tab-groups-window");
+    if (existing) {
+        gtk_window_present(existing);
+        return;
+    }
+
+    GtkWidget *window = gtk_window_new();
+    gtk_window_set_title(GTK_WINDOW(window), "Tab Groups");
+    gtk_window_set_transient_for(GTK_WINDOW(window), GTK_WINDOW(app->window));
+    gtk_window_set_default_size(GTK_WINDOW(window), 520, 360);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    gtk_widget_set_margin_top(box, 18);
+    gtk_widget_set_margin_bottom(box, 18);
+    gtk_widget_set_margin_start(box, 18);
+    gtk_widget_set_margin_end(box, 18);
+    gtk_window_set_child(GTK_WINDOW(window), box);
+
+    GtkWidget *heading = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(heading), "<b>Saved tab groups</b>");
+    gtk_label_set_xalign(GTK_LABEL(heading), 0.0f);
+    gtk_box_append(GTK_BOX(box), heading);
+
+    GtkWidget *scroller = gtk_scrolled_window_new();
+    gtk_widget_set_vexpand(scroller, TRUE);
+    GtkWidget *list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), list);
+    gtk_box_append(GTK_BOX(box), scroller);
+
+    nion_tab_groups_render(app, list);
+
+    GtkWidget *close = gtk_button_new_with_label("Close");
+    gtk_widget_set_halign(close, GTK_ALIGN_END);
+    g_signal_connect_swapped(close, "clicked", G_CALLBACK(gtk_window_destroy), window);
+    gtk_box_append(GTK_BOX(box), close);
+
+    g_object_set_data(G_OBJECT(app->window), "nion-tab-groups-window", window);
+    gtk_window_present(GTK_WINDOW(window));
+}
+
 static void nion_find_set_result(NionApp *app, const gchar *text)
 {
     if (app && app->find_match_label)
@@ -3199,6 +3580,9 @@ void nion_build_ui(NionApp *app)
     g_object_unref(reader_theme_menu);
     g_menu_append_submenu(menu, "Reader Text", G_MENU_MODEL(reader_menu));
     g_object_unref(reader_menu);
+    /* v2.4.0 #6: named tab groups. */
+    g_menu_append(menu, "Save Tabs as Group…", "win.save-tab-group");
+    g_menu_append(menu, "Open Tab Group…", "win.open-tab-groups");
     g_menu_append(menu, "Reload Without Cache", "win.hard-reload");
     GMenu *zoom_menu = g_menu_new();
     g_menu_append(zoom_menu, "Zoom In", "win.zoom-in");

@@ -576,6 +576,9 @@ static void nion_install_actions(NionApp *app)
         { "reader-theme-light", action_reader_theme_light, NULL, NULL, NULL, {0} },
         { "reader-theme-dark", action_reader_theme_dark, NULL, NULL, NULL, {0} },
         { "reader-theme-sepia", action_reader_theme_sepia, NULL, NULL, NULL, {0} },
+        /* v2.4.0 #6: named tab groups. */
+        { "save-tab-group", action_save_tab_group, NULL, NULL, NULL, {0} },
+        { "open-tab-groups", action_open_tab_groups, NULL, NULL, NULL, {0} },
         { "print", action_print, NULL, NULL, NULL, {0} },
         { "fullscreen", action_fullscreen, NULL, NULL, NULL, {0} },
         { "back", action_back, NULL, NULL, NULL, {0} },

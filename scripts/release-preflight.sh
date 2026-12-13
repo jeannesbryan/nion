@@ -160,6 +160,7 @@ for test in \
   scripts/test-reader-prefs-stage1.sh \
   scripts/test-netscape-import-stage1.sh \
   scripts/test-scroll-memory-stage1.sh \
+  scripts/test-tab-groups-stage1.sh \
   scripts/test-bridges-stage1.sh; do
   if "$test" >/dev/null; then pass "$(basename "$test")"; else failmsg "$(basename "$test") failed"; fi
 done

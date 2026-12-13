@@ -460,6 +460,9 @@ struct _NionApp {
     gchar *session_file;
     gchar *downloads_file;
     gchar *bookmarks_file;
+    /* v2.4.0 #6: named tab groups. Left NULL in a Private Window on purpose: a
+     * group saved there would write that window's addresses to disk. */
+    gchar *tab_groups_file;
     gchar *history_file;
     gchar *site_zoom_file;
     gchar *site_javascript_file;

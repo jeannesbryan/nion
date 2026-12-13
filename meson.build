@@ -87,6 +87,7 @@ executable(
   'src/shortcuts.c',
   'src/reader.c',
   'src/scroll.c',
+  'src/tab-groups.c',
   'src/navigation.c',
   'src/load-error.c',
   'src/per-site.c',
