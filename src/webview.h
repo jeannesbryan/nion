@@ -59,6 +59,8 @@ void on_webview_progress_changed(GObject *object, GParamSpec *pspec, gpointer us
 void on_webview_insecure_content_detected(WebKitWebView *web_view, WebKitInsecureContentEvent event, gpointer user_data);
 void on_webview_web_process_terminated(WebKitWebView *web_view, WebKitWebProcessTerminationReason reason, gpointer user_data);
 void on_webview_load_changed(WebKitWebView *web_view, WebKitLoadEvent event, gpointer user_data);
+void on_webview_scroll(GtkEventControllerScroll *controller, gdouble dx, gdouble dy,
+                       gpointer user_data);
 gboolean on_webview_load_failed(WebKitWebView *web_view, WebKitLoadEvent load_event, const gchar *failing_uri, GError *error, gpointer user_data);
 gboolean on_webview_tls_failed(WebKitWebView *web_view, const gchar *failing_uri, GTlsCertificate *certificate, GTlsCertificateFlags errors, gpointer user_data);
 gboolean on_webview_decide_policy(WebKitWebView *web_view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType decision_type, gpointer user_data);

@@ -167,6 +167,15 @@ struct _NionTab {
     gboolean data_saver_applied;
     /* Reader mode (2.2.4): a user style sheet is attached to this tab. */
     gboolean reader_mode;
+    /* v2.4.0 #2: scroll position. scroll_y belongs to scroll_uri — the position is
+     * only remembered while the tab is on the address it was measured on, and a
+     * pending restore is only applied when the page that finishes loading is that
+     * same address. */
+    gint scroll_y;
+    gchar *scroll_uri;
+    gint restore_scroll_y;
+    gchar *restore_scroll_uri;
+    guint scroll_probe_id;
 
     guint onion_cancel_retries;
     guint retry_source_id;

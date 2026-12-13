@@ -16,6 +16,7 @@
 #include "load-error.h"
 #include "session.h"
 #include "tabs.h"
+#include "scroll.h"
 #include "history.h"
 #include "tor-core.h"
 #include "data-saver.h"
@@ -454,6 +455,118 @@ void on_webview_web_process_terminated(WebKitWebView *web_view,
     nion_update_controls(tab->app);
 }
 
+/* ---- v2.4.0 #2: scroll position ---- */
+
+/* Records a measured position, together with the address it belongs to. Called
+ * only from measurement callbacks, so the pair is never assembled from a guess. */
+static void nion_scroll_remember(NionTab *tab, gint y)
+{
+    if (!tab)
+        return;
+    const gchar *uri = nion_tab_recorded_uri(tab);
+    if (!uri || !*uri)
+        return;
+
+    if (g_strcmp0(tab->scroll_uri, uri) != 0) {
+        g_free(tab->scroll_uri);
+        tab->scroll_uri = g_strdup(uri);
+    }
+    gint bounded = nion_scroll_clamp(y);
+    if (bounded == tab->scroll_y)
+        return;
+    tab->scroll_y = bounded;
+    /* The session file is rewritten on a delay, not per scroll event. */
+    nion_schedule_session_save(tab->app);
+}
+
+static void nion_scroll_measured(GObject *object, GAsyncResult *result, gpointer user_data)
+{
+    WebKitWebView *web_view = WEBKIT_WEB_VIEW(object);
+    GtkWidget *page = GTK_WIDGET(user_data);
+    NionTab *tab = page ? g_object_get_data(G_OBJECT(page), "nion-tab") : NULL;
+
+    GError *error = NULL;
+    JSCValue *value = webkit_web_view_evaluate_javascript_finish(web_view, result, &error);
+    if (value) {
+        gchar *text = jsc_value_to_string(value);
+        gint y = nion_scroll_parse_result(text);
+        g_free(text);
+        if (y >= 0)
+            nion_scroll_remember(tab, y);
+        g_clear_object(&value);
+    }
+    g_clear_error(&error);
+    if (page)
+        g_object_unref(page);
+}
+
+static gboolean nion_scroll_probe_timeout(gpointer user_data)
+{
+    GtkWidget *page = GTK_WIDGET(user_data);
+    NionTab *tab = page ? g_object_get_data(G_OBJECT(page), "nion-tab") : NULL;
+    if (tab)
+        tab->scroll_probe_id = 0;
+    if (tab && tab->web_view && !tab->home_page && !tab->error_page) {
+        webkit_web_view_evaluate_javascript(tab->web_view,
+                                            nion_scroll_probe_script(), -1,
+                                            NULL, NULL, NULL,
+                                            nion_scroll_measured,
+                                            g_object_ref(tab->page));
+    }
+    if (page)
+        g_object_unref(page);
+    return G_SOURCE_REMOVE;
+}
+
+/* A wheel/touch scroll schedules one measurement. The debounce is the same idea
+ * the session save already uses: measure once the user has stopped, not on every
+ * event. */
+void on_webview_scroll(GtkEventControllerScroll *controller, gdouble dx, gdouble dy,
+                       gpointer user_data)
+{
+    (void)controller;
+    (void)dx;
+    NionTab *tab = user_data;
+    if (!tab || !tab->web_view || tab->home_page || tab->error_page)
+        return;
+    if (dy == 0.0)
+        return; /* horizontal or no movement: not a position change */
+
+    if (tab->scroll_probe_id)
+        g_source_remove(tab->scroll_probe_id);
+    tab->scroll_probe_id = g_timeout_add(NION_SCROLL_SAVE_DELAY_MS,
+                                         nion_scroll_probe_timeout,
+                                         g_object_ref(tab->page));
+}
+
+/* Applies a position saved with the session, once, and only if the page that
+ * finished loading is the address the position was measured on. */
+static void nion_scroll_restore_if_pending(NionTab *tab)
+{
+    if (!tab || !tab->web_view || tab->restore_scroll_y <= 0)
+        return;
+
+    gint y = 0;
+    const gchar *current = webkit_web_view_get_uri(tab->web_view);
+    gboolean applicable = nion_scroll_should_restore(tab->restore_scroll_uri, current,
+                                                     tab->restore_scroll_y, &y);
+
+    /* Dropped either way: a pending position must not survive to a later load and
+     * land on a page it was never measured on. */
+    g_clear_pointer(&tab->restore_scroll_uri, g_free);
+    tab->restore_scroll_y = 0;
+    if (!applicable)
+        return;
+
+    gchar *script = nion_scroll_restore_script(y);
+    if (!script)
+        return;
+    webkit_web_view_evaluate_javascript(tab->web_view, script, -1, NULL, NULL, NULL,
+                                        nion_scroll_measured,
+                                        g_object_ref(tab->page));
+    g_free(script);
+}
+
 void on_webview_load_changed(WebKitWebView *web_view, WebKitLoadEvent event, gpointer user_data)
 {
     NionTab *tab = user_data;
@@ -537,6 +650,11 @@ void on_webview_load_changed(WebKitWebView *web_view, WebKitLoadEvent event, gpo
         if (!tab->load_failed && !tab->error_page && !tab->home_page)
             nion_history_record(app, webkit_web_view_get_uri(web_view),
                                 webkit_web_view_get_title(web_view));
+        /* v2.4.0 #2: restore where the user was. The address check happens in
+         * nion_scroll_should_restore(), so a redirect or an error page opens at
+         * the top instead of at an offset measured on another page. */
+        if (!tab->load_failed && !tab->error_page && !tab->home_page)
+            nion_scroll_restore_if_pending(tab);
         if (nion_current_tab(app) == tab) {
             gtk_widget_set_visible(app->progress_bar, FALSE);
             if (app->tor_ready && !tab->load_failed && !tab->error_page)

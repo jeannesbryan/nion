@@ -494,6 +494,13 @@ static NionTab *nion_new_tab_internal(NionApp *app, const gchar *uri, gboolean s
     g_signal_connect(tab->web_view, "notify::uri", G_CALLBACK(on_webview_uri_changed), tab);
     g_signal_connect(tab->web_view, "notify::estimated-load-progress", G_CALLBACK(on_webview_progress_changed), tab);
     g_signal_connect(tab->web_view, "load-changed", G_CALLBACK(on_webview_load_changed), tab);
+    /* v2.4.0 #2: wheel/touch scrolling schedules a position measurement. Keyboard
+     * and programmatic scrolling are not positions the user chose to leave behind,
+     * so they are not captured here. */
+    GtkEventController *scroll_controller =
+        gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+    g_signal_connect(scroll_controller, "scroll", G_CALLBACK(on_webview_scroll), tab);
+    gtk_widget_add_controller(GTK_WIDGET(tab->web_view), scroll_controller);
     g_signal_connect(tab->web_view, "load-failed", G_CALLBACK(on_webview_load_failed), tab);
     g_signal_connect(tab->web_view, "load-failed-with-tls-errors", G_CALLBACK(on_webview_tls_failed), tab);
     g_signal_connect(tab->web_view, "web-process-terminated",

@@ -1,5 +1,49 @@
 # Changelog
 
+## 2.3.23 — Development
+
+A restored tab opens where you left it. The session file used to keep the URI,
+the mute flag and the pinned flag per tab, so restoring a session gave every tab
+back at the top of its page.
+
+### How it behaves
+
+- The position is measured **once a scroll settles** (900 ms after the last wheel
+  or touch event, the same debounce idea the session save already used), never on
+  every event: session.ini would otherwise be rewritten dozens of times a second.
+- It is written **beside the address it was measured on**, and only when that pair
+  still matches — a tab that navigated without a new measurement keeps its old
+  pair rather than pairing a stale number with a new page.
+- It is applied **once**, at `WEBKIT_LOAD_FINISHED`, only for a load that produced
+  a page (`!load_failed && !error_page && !home_page`).
+- It is refused when the page that finished loading is a **different address**:
+  a redirect, a consent wall or a scheme upgrade opens at the top rather than at
+  an offset measured somewhere else.
+- Positions are bounded to 10,000,000 and clamped again **inside the script**
+  against the real document height, so a page that shrank since the session was
+  saved still opens sensibly. Negative numbers are not positions.
+- The script contains one bounded integer and nothing else, so there is no path
+  from the session file into JavaScript syntax.
+
+Measured facts on the code that is not observable from outside, and therefore
+asserted in part 2 of the test instead of guessed at: measurements are debounced,
+an older pending measurement is cancelled, the tab frees its state and its pending
+source, and the session reader puts the number through `nion_scroll_clamp()`
+before using it.
+
+### Tests
+
+`scripts/test-scroll-memory-stage1.sh`: 46 checks over the address rule, the
+bounds, the generated script and the parsing of what a page answers (also under
+AddressSanitizer), plus wiring assertions. Five mutations, all caught: position
+applied to any address, bounds removed, unbounded script, trailing garbage
+accepted ("12px" must not become 12), infinity accepted.
+
+> One mutation was removed after it was measured rather than assumed: removing
+> either zero-guard changes nothing, because zero is refused twice (a fast path
+> before the string work, and again after the clamp). A mutation that cannot fail
+> proves nothing, so it is not in the list; the behaviour is still asserted.
+
 ## 2.3.22 — Development
 
 Bookmarks can come from another browser. Until now `bookmarks.html` — the file

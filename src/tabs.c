@@ -426,6 +426,12 @@ void nion_tab_free(gpointer data)
     g_clear_pointer(&tab->http_warning_uri, g_free);
     g_clear_pointer(&tab->http_allowed_origin, g_free);
     g_clear_pointer(&tab->restore_uri, g_free);
+    if (tab->scroll_probe_id) {
+        g_source_remove(tab->scroll_probe_id);
+        tab->scroll_probe_id = 0;
+    }
+    g_clear_pointer(&tab->scroll_uri, g_free);
+    g_clear_pointer(&tab->restore_scroll_uri, g_free);
     g_clear_object(&tab->home_return_item);
     g_clear_pointer(&tab->web_process_uri, g_free);
     g_clear_pointer(&tab->discard_uri, g_free);

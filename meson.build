@@ -86,6 +86,7 @@ executable(
   'src/bookmark-transfer.c',
   'src/shortcuts.c',
   'src/reader.c',
+  'src/scroll.c',
   'src/navigation.c',
   'src/load-error.c',
   'src/per-site.c',

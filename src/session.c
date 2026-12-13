@@ -12,6 +12,7 @@
 #include "types.h"
 #include "util.h"
 #include "navigation.h"
+#include "scroll.h"
 #include <gtk/gtk.h>
 #include <webkit/webkit.h>
 #include <glib.h>
@@ -128,6 +129,15 @@ void nion_save_session(NionApp *app, gboolean clean_shutdown)
         const gchar *uri = nion_tab_recorded_uri(tab);
         if (uri && strlen(uri) <= NION_MAX_SAVED_URI_BYTES)
             g_key_file_set_string(session, group, "uri", uri);
+
+        /* v2.4.0 #2: the position is written only together with the address it
+         * was measured on. A tab that navigated without a fresh measurement keeps
+         * its old pair, and a stale position is never paired with a new address.
+         * Position 0 is the default, so it is not written at all. */
+        if (uri && *uri && tab->scroll_y > 0 && tab->scroll_uri &&
+            g_strcmp0(tab->scroll_uri, uri) == 0 &&
+            tab->scroll_y <= NION_SCROLL_MAX_Y)
+            g_key_file_set_integer(session, group, "scroll-y", tab->scroll_y);
 
         /* Never persist the synthetic WebProcess recovery page as opaque
          * WebKit history state. The original URL above is enough to recover. */
@@ -305,6 +315,21 @@ gboolean nion_restore_saved_session(NionApp *app)
         if (restored_tab) {
             webkit_web_view_set_is_muted(restored_tab->web_view, muted);
             session_set_tab_pinned(restored_tab, pinned, FALSE);
+            /* v2.4.0 #2: a position is restored only for a tab that is going to
+             * load the address it was saved with. The value goes through the same
+             * validation as the URI: an unreadable or out-of-range number is
+             * dropped and the tab opens at the top. */
+            if (uri && *uri) {
+                GError *scroll_error = NULL;
+                gint scroll_y = g_key_file_get_integer(session, group, "scroll-y",
+                                                       &scroll_error);
+                if (scroll_error) {
+                    g_clear_error(&scroll_error);
+                } else if (scroll_y > 0) {
+                    restored_tab->restore_scroll_y = nion_scroll_clamp(scroll_y);
+                    restored_tab->restore_scroll_uri = g_strdup(uri);
+                }
+            }
             restored++;
         }
 
