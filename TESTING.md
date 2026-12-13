@@ -72,7 +72,7 @@ Static guard:
 Stage 1 baseline validation for all three levels on normal and Private windows:
 
 1. **Standard**: JavaScript works normally, muted autoplay can start, page fullscreen remains available, and camera/mic requests still reach NiOn's temporary permission prompt.
-2. **Safer**: JavaScript remains enabled, page fullscreen is unavailable, and autoplay is denied unless the site has an explicit autoplay exception.
+2. **Safer**: JavaScript is off on a plain `http://` page (open one, e.g. `http://neverssl.com/`) and stays off even if the site JavaScript switch is turned on — the switch springs back and the status bar says the Safer level blocks it; JavaScript remains enabled on `https`; page fullscreen is unavailable; autoplay is denied unless the site has an explicit autoplay exception.
 3. **Safest**: JavaScript and MediaStream are disabled by default; Site Information can explicitly enable JavaScript for one site.
 4. Change level with several tabs open: website tabs reload, temporary permission grants are revoked, and active camera/microphone capture stops.
 5. Open a Private Window: it inherits the global level, but its JavaScript/autoplay exceptions disappear when that Private Window closes.

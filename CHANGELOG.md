@@ -1,6 +1,57 @@
 # Changelog
 
-## 2.3.19 — Stable
+## 2.3.20 — Development
+
+Safer stops running JavaScript on pages that are not encrypted. Until now the
+level was weaker than its name: `README.md` said Safer "keeps JavaScript ...
+available", and a plain `http://` page ran every script it shipped.
+
+### What the level does now
+
+| level | `https://` | plain `http://` (incl. `.onion` over http) |
+|---|---|---|
+| Standard | per-site rule | per-site rule |
+| Safer | per-site rule | **off, always** |
+| Safest | off + explicit exceptions | off + explicit exceptions |
+
+The rule is one predicate in `src/per-site.c`
+(`nion_safer_blocks_javascript_for_uri`) and is applied inside
+`nion_site_javascript_enabled_for_uri`, the function every caller already reads.
+There is no second copy in the view layer, so the engine and the site panel
+cannot disagree.
+
+`http://x.onion/` is covered, deliberately. The hop between Tor and the onion
+service is unencrypted, so it is the same risk; a per-site "allow" rule cannot
+buy JavaScript back at Safer. An address that cannot be parsed counts as
+unencrypted and is blocked. Internal schemes (`about:`, `data:`, `file:`,
+`nion:`) are unaffected because their scheme is not `http`.
+
+### The switch no longer lies
+
+At Safer on a plain `http` page, the site JavaScript switch used to flip, save a
+rule that changed nothing, and report "JAVASCRIPT ENABLED FOR THIS SITE". It now
+springs back, the status bar says `SAFER LEVEL BLOCKS JAVASCRIPT ON PLAIN HTTP`,
+and the site panel's JavaScript line says `Disabled by Safer level — plain http
+page`.
+
+### Tests
+
+`scripts/test-safer-http-js-stage1.sh` compiles the real `src/per-site.c` and
+runs `{Standard, Safer, Safest} x {https, http, HTTP://, http .onion, https
+.onion, about:, data:, file:, nion:, unparsable} x {no rule, allow, deny}`
+— 124 checks, also under AddressSanitizer — then asserts the single decision
+point, the honest UI, and the documents. Six mutations, all caught: gate
+removed, gate firing at every level, unparsable treated as encrypted, `.onion`
+over http exempted, every scheme blocked, gate attached to the wrong level.
+
+> Measured while writing the test: GLib's `g_uri_parse` lowercases the scheme
+> (`HTTP://EXAMPLE.COM/` parses as `http`), so a mutation that only makes the
+> comparison case-sensitive is *unobservable*. It is not in the mutation list,
+> because a mutation that cannot fail says nothing. `HTTP://` is still an input
+> in the table, so a future refactor that replaces parsing with substring
+> matching is caught.
+
+## 2.3.19 — Development
 
 A documentation claim that was not true, and a test so it cannot become untrue
 again. No code changed in this release.

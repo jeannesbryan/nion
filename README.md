@@ -2,7 +2,7 @@
 
 NiOn is a minimal Linux browser built with C, GTK 4, and WebKitGTK 6. It opens both clearnet and Tor v3 `.onion` sites through its own bundled Tor runtime and is designed to fail closed rather than silently fall back to a direct connection.
 
-**Stable release: 2.3.19**  
+**Stable release: 2.3.20**  
 **Project focus: modular architecture, maintenance, compatibility, privacy/security fixes.**  
 **Platform: GNU/Linux x86_64 AppImage**
 
@@ -95,7 +95,7 @@ HTTPS certificate errors remain strict-fail. For `.onion` services NiOn distingu
 
 Site controls are also available here:
 
-- JavaScript can be enabled/disabled per site. Standard/Safer default to enabled; Safest defaults to disabled and supports explicit per-site enable exceptions. Normal-window rules persist locally; Private Window rules are memory-only.
+- JavaScript can be enabled/disabled per site. Standard defaults to enabled; Safer is enabled on `https` and forced off on plain `http` (a per-site rule cannot override it); Safest defaults to disabled and supports explicit per-site enable exceptions. Normal-window rules persist locally; Private Window rules are memory-only.
 - Camera, microphone, geolocation, and notifications are blocked by default and can be **Allowed temporarily** for the current origin.
 - Temporary permission grants last only for the current NiOn window and can be reset from Site Information.
 - Screen/display capture and permission classes outside this scoped UI remain blocked.
@@ -105,7 +105,7 @@ Site controls are also available here:
 NiOn 1.7.0 introduced a global Security Level in **Preferences**. The levels only tighten NiOn's existing hardening; selecting Standard never re-enables WebRTC, WebGL, WebAudio, JavaScript clipboard access, or automatic JavaScript popups.
 
 - **Standard** — the NiOn compatibility baseline: JavaScript enabled by default, camera/microphone MediaStream remains behind the temporary permission gate, page fullscreen is available, audible autoplay is blocked while muted autoplay is allowed.
-- **Safer** — keeps JavaScript and permission-gated MediaStream available, disables page-controlled fullscreen, and blocks all autoplay unless the current site has an explicit autoplay exception.
+- **Safer** — disables JavaScript on plain `http://` pages, including `.onion` addresses served over `http` (their hop between Tor and the service is unencrypted, so it is the same risk; this is what Tor Browser does), disables page-controlled fullscreen, and blocks all autoplay unless the current site has an explicit autoplay exception. JavaScript on `https` pages and permission-gated MediaStream stay available.
 - **Safest** — additionally disables JavaScript and MediaStream by default. JavaScript can still be explicitly enabled for an individual site from Site Information.
 
 Changing Security Level reloads open website tabs and revokes temporary permission grants. Private Windows inherit the global level but keep their per-site JavaScript/autoplay exceptions memory-only. Site Information displays the effective level for the current window.

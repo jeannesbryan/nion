@@ -98,7 +98,7 @@ NiOn cannot truthfully erase those external artifacts merely by closing Private 
 NiOn 1.7.0 adds a global Standard / Safer / Safest preference. Security Levels are intentionally monotonic: they may tighten NiOn's existing browser hardening, but Standard does not re-enable surfaces that NiOn already blocks.
 
 - Standard keeps the 1.6.0 compatibility baseline.
-- Safer additionally disables page-controlled fullscreen and denies autoplay unless the site has an explicit local exception.
+- Safer additionally disables JavaScript on plain `http://` origins (`.onion` over `http` included; an unparsable address counts as unencrypted), disables page-controlled fullscreen, and denies autoplay unless the site has an explicit local exception. This rule outranks a per-site JavaScript rule: at Safer, a plain `http` page cannot be given JavaScript.
 - Safest additionally disables JavaScript and MediaStream by default. A per-site JavaScript enable exception can be stored in the normal profile or kept memory-only in Private Window.
 
 Changing level revokes temporary permission grants and stops active camera/microphone capture before website tabs reload under the new policy. Private Windows inherit the global level but never persist private site exceptions.
@@ -253,6 +253,6 @@ A WebKit web-process crash is isolated from the NiOn GTK application where WebKi
 
 ## Security Levels and escape boundaries
 
-NiOn 1.7.0 Security Levels only tighten the existing privacy baseline. Standard does not re-enable WebRTC, WebGL, WebAudio, automatic JavaScript popups, or JavaScript clipboard access. Safer/Safest add stronger restrictions on fullscreen, autoplay, JavaScript, and MediaStream according to the selected level.
+NiOn 1.7.0 Security Levels only tighten the existing privacy baseline. Standard does not re-enable WebRTC, WebGL, WebAudio, automatic JavaScript popups, or JavaScript clipboard access. Safer/Safest add stronger restrictions on fullscreen, autoplay, JavaScript, and MediaStream according to the selected level; from 2.3.20, Safer also disables JavaScript on unencrypted `http` origins.
 
 HTTP(S) stays inside NiOn's Tor-routed WebKit session. A non-web external URI may be delegated to the desktop only after a direct user gesture and explicit confirmation; once opened externally, that application is outside NiOn's Tor guarantee. Automatic external-protocol attempts and automatic new-window attempts are blocked.

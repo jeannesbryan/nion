@@ -2701,7 +2701,7 @@ void action_privacy_audit(GSimpleAction *action, GVariant *parameter, gpointer u
         app->security_level == NION_SECURITY_STANDARD
             ? "Standard preserves NiOn's existing hardening and compatibility baseline."
             : (app->security_level == NION_SECURITY_SAFER
-                ? "Safer keeps JavaScript and permission-gated MediaStream available, but blocks page fullscreen and autoplay by default."
+                ? "Safer disables JavaScript on plain http:// pages (including .onion over http), keeps it available on https, and blocks page fullscreen and autoplay by default. MediaStream stays permission-gated."
                 : "Safest disables JavaScript and MediaStream by default, blocks page fullscreen/autoplay, and permits JavaScript only through explicit per-site exceptions.")));
 
     gtk_box_append(GTK_BOX(box), nion_audit_row(
@@ -2725,7 +2725,7 @@ void action_privacy_audit(GSimpleAction *action, GVariant *parameter, gpointer u
         "Per-site JavaScript", app->is_private ? "MEMORY-ONLY" : "LOCAL RULES",
         app->is_private
             ? "Private Window JavaScript overrides exist only in memory and disappear with the window. Safest defaults JavaScript off unless the site has an explicit memory-only enable rule."
-            : "Per-site JavaScript overrides are stored locally in ~/.config/nion/site-javascript.ini. Standard/Safer default to enabled; Safest defaults to disabled and can persist explicit enable exceptions."));
+            : "Per-site JavaScript overrides are stored locally in ~/.config/nion/site-javascript.ini. Standard defaults to enabled; Safer defaults to enabled on https and is forced off on plain http regardless of any rule; Safest defaults to disabled and can persist explicit enable exceptions."));
     gtk_box_append(GTK_BOX(box), nion_audit_row(
         "Tracking prevention", app->block_third_party_cookies ? "STRICT COOKIES" : "ITP ENABLED",
         app->block_third_party_cookies

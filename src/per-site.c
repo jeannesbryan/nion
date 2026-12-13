@@ -15,6 +15,40 @@ static gboolean nion_security_default_javascript_enabled(const NionApp *app)
     return !app || app->security_level != NION_SECURITY_SAFEST;
 }
 
+/* v2.4.0 #3 — Safer disables JavaScript on origins that are not encrypted.
+ *
+ * NiOn used to keep JavaScript on plain http:// at Safer, which made the level
+ * weaker than the name suggests. Tor Browser's Safer level blocks it, and the
+ * difference is visible: on a plain http page every script runs with the same
+ * privileges as the page.
+ *
+ * The comparison is deliberately case-insensitive ("HTTP://" is not a way
+ * around the rule) and applies to .onion hosts too. An onion page delivered over
+ * http:// is still plaintext between Tor and the service, so it is the same
+ * risk; that is also what Tor Browser does. Refusing to special-case it is the
+ * honest choice, and README.md says so.
+ *
+ * A URI that cannot be parsed counts as "not proven encrypted" and is blocked:
+ * the whole point of the level is to fail closed. Internal schemes (about:,
+ * data:, file:) parse with a scheme that is not "http", so they are unaffected. */
+gboolean nion_safer_blocks_javascript_for_uri(const NionApp *app, const gchar *uri)
+{
+    if (!app || app->security_level != NION_SECURITY_SAFER || !uri || !*uri)
+        return FALSE;
+
+    GError *error = NULL;
+    GUri *parsed = g_uri_parse(uri, G_URI_FLAGS_PARSE_RELAXED, &error);
+    if (!parsed) {
+        g_clear_error(&error);
+        return TRUE;
+    }
+
+    const gchar *scheme = g_uri_get_scheme(parsed);
+    gboolean plain_http = scheme && g_ascii_strcasecmp(scheme, "http") == 0;
+    g_uri_unref(parsed);
+    return plain_http;
+}
+
 gint nion_zoom_percent(gdouble zoom)
 {
     gint percent = (gint)(zoom * 100.0 + 0.5);
@@ -221,6 +255,13 @@ gboolean nion_site_javascript_enabled_for_uri(NionApp *app, const gchar *uri)
 {
     if (!app || !uri || !*uri)
         return TRUE;
+
+    /* The Safer gate is applied here, before the per-site tables are read, on
+     * purpose: it must override an explicit "allow" exception, or the level
+     * would be advisory. Keeping it in the one function every caller already
+     * uses means there is no second copy of the policy to drift. */
+    if (nion_safer_blocks_javascript_for_uri(app, uri))
+        return FALSE;
 
     gchar *key = nion_site_zoom_key_for_uri(uri);
     if (!key)

@@ -156,6 +156,7 @@ for test in \
   scripts/test-hardening-stage3-2.1.0.sh \
   scripts/test-hardening-stage3-2.2.0.sh \
   scripts/test-release-date-stage1.sh \
+  scripts/test-safer-http-js-stage1.sh \
   scripts/test-bridges-stage1.sh; do
   if "$test" >/dev/null; then pass "$(basename "$test")"; else failmsg "$(basename "$test") failed"; fi
 done

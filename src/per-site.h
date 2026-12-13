@@ -15,6 +15,12 @@ void nion_load_site_zoom(NionApp *app);
 gboolean nion_remember_site_zoom(NionApp *app, const gchar *key, gint percent);
 void nion_apply_site_zoom(NionTab *tab, const gchar *uri);
 gboolean nion_site_javascript_enabled_for_uri(NionApp *app, const gchar *uri);
+/* v2.4.0 #3: TRUE when the Security Level is Safer and the top-level URI is
+ * plain http:// (including .onion), i.e. when JavaScript is off regardless of
+ * any per-site rule. Exposed so the UI can say why instead of silently
+ * overriding the user's switch. This must stay the only copy of the rule; every
+ * policy read goes through nion_site_javascript_enabled_for_uri(). */
+gboolean nion_safer_blocks_javascript_for_uri(const NionApp *app, const gchar *uri);
 gboolean nion_set_site_javascript_enabled(NionApp *app, const gchar *uri, gboolean enabled);
 void nion_save_site_javascript(NionApp *app);
 void nion_load_site_javascript(NionApp *app);

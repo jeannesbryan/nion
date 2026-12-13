@@ -203,6 +203,18 @@ void on_site_javascript_switch_notify(GObject *object,
     }
     g_free(key);
 
+    /* v2.4.0 #3: at Safer, a plain http page has JavaScript off no matter what
+     * this switch says. Flipping it would write a rule that changes nothing and
+     * would still report "enabled", so the switch goes back and the status bar
+     * says why. The rule itself lives in src/per-site.c — this only reports it. */
+    if (nion_safer_blocks_javascript_for_uri(app, uri)) {
+        app->updating_site_controls = TRUE;
+        gtk_switch_set_active(GTK_SWITCH(object), FALSE);
+        app->updating_site_controls = FALSE;
+        nion_set_status(app, "● TOR CONNECTED — SAFER LEVEL BLOCKS JAVASCRIPT ON PLAIN HTTP");
+        return;
+    }
+
     gboolean enabled = gtk_switch_get_active(GTK_SWITCH(object));
     gboolean changed = nion_set_site_javascript_enabled(app, uri, enabled);
     if (!changed && nion_site_javascript_enabled_for_uri(app, uri) != enabled) {
@@ -596,9 +608,12 @@ void nion_update_site_info(NionApp *app)
                 ? (app->is_private ? "Enabled — private Safest exception" : "Enabled — Safest exception")
                 : (app->is_private ? "Enabled — private memory-only rule" : "Enabled");
         } else {
-            js_status = app->security_level == NION_SECURITY_SAFEST
-                ? "Disabled by Safest level"
-                : (app->is_private ? "Disabled — private memory-only rule" : "Disabled for this site");
+            if (nion_safer_blocks_javascript_for_uri(app, uri))
+                js_status = "Disabled by Safer level — plain http page";
+            else
+                js_status = app->security_level == NION_SECURITY_SAFEST
+                    ? "Disabled by Safest level"
+                    : (app->is_private ? "Disabled — private memory-only rule" : "Disabled for this site");
         }
         gtk_label_set_text(GTK_LABEL(app->site_info_javascript_status_label), js_status);
     }
