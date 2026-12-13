@@ -2,7 +2,7 @@
 
 NiOn is a minimal Linux browser built with C, GTK 4, and WebKitGTK 6. It opens both clearnet and Tor v3 `.onion` sites through its own bundled Tor runtime and is designed to fail closed rather than silently fall back to a direct connection.
 
-**Stable release: 2.3.21**  
+**Stable release: 2.3.22**  
 **Project focus: modular architecture, maintenance, compatibility, privacy/security fixes.**  
 **Platform: GNU/Linux x86_64 AppImage**
 
@@ -13,6 +13,7 @@ NiOn is a minimal Linux browser built with C, GTK 4, and WebKitGTK 6. It opens b
 - Routes clearnet and `.onion` browsing through bundled Tor.
 - Blocks new web navigation when Tor is unavailable or the Tor child process fails (fail-closed).
 - Supports multiple tabs, session restore, crash-safe recovery choices, pinned tabs, closed-tab recovery, bookmarks, downloads, per-site zoom, page find, printing/PDF, site information, temporary site permissions, per-site JavaScript control, lightweight native content blocking, WebKit tracking prevention, autoplay protection, selectable Security Levels, external-protocol confirmation, and popup/window escape hardening.
+- Imports bookmarks from another browser: a `bookmarks.html` exported by Firefox, Chrome, Brave or Vivaldi (and the older Safari format) is read directly — folders are kept as a `Folder / Title` prefix, entities are decoded, and a partial import reports what it skipped. NiOn's own export format still works, and the format is chosen by file content rather than by extension. Nothing is read from the other browser's database and nothing touches the network.
 - Provides Reader Mode: a user style sheet that strips a page down to its text, survives navigation, and can be switched off without leaving a trace in the document. Text size (14–32 px), column width (26–60 em) and a light/dark/sepia theme are adjustable from ☰ → **Reader Text** and are remembered between sessions; values outside those bounds are replaced by the defaults when the preferences are read, so a hand-edited file cannot produce unreadable text.
 - Keeps normal cookies and website data persistent so ordinary login sessions can survive restarts.
 - Provides a separate Private Window backed by an ephemeral WebKit network session.

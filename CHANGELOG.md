@@ -1,5 +1,66 @@
 # Changelog
 
+## 2.3.22 — Development
+
+Bookmarks can come from another browser. Until now `bookmarks.html` — the file
+Firefox, Chrome, Brave and Vivaldi export — was refused outright, because the
+importer only understood NiOn's own `[Export] format=1` file. Moving to NiOn
+therefore meant losing the whole list.
+
+### What is accepted
+
+| source | shape | notes |
+|---|---|---|
+| Firefox / Waterfox / Iceweasel | `<DT><H3>Folder</H3>` + `<DL>` | `ID` attributes ignored, `<DD>` description text skipped |
+| Chrome / Chromium / Brave / Vivaldi | same, with `ADD_DATE` | Thai/CJK titles and percent-encoded URIs kept as-is |
+| Safari | `<H3 FOLDED>` (value-less attribute), empty folder names | a file that ends without `</DL>` still imports |
+| NiOn export | `[Export] format=1` | unchanged, still the only file NiOn writes |
+
+The format is decided by **content**, never by extension: a NiOn export named
+`.html` still takes the old path, and a browser export named `.txt` still parses.
+
+### Rules, and where they live
+
+- **One validator.** The URI/title validation moved into
+  `nion_bookmark_add_entry()`, shared by both formats, so a rule added for one
+  applies to the other. The existing mutation test was moved with it.
+- **Folders are flattened**, kept as a `Folder / Title` prefix. Deeper than 32
+  frames the prefix stops growing and the bookmark is kept — refusing a whole file
+  over a decorative prefix would lose real entries.
+- **Titles are bounded** at `NION_MAX_BOOKMARK_TITLE_CHARS` (240) after the prefix
+  is added, and cut on a UTF-8 boundary.
+- **Entities are decoded** (`&amp;`, `&lt;`, `&#38;`, `&quot;`, …) in both titles
+  and HREFs; percent escapes in a URI are **not** decoded, because that would
+  change the address the browser opens.
+- **Entries over the cap are counted** (`over_limit`) and the report says the file
+  was truncated, instead of a partial import looking complete.
+- **A `javascript:` bookmark is refused** by the same predicate the address bar
+  uses.
+- **Nothing is read from the other browser's database** and nothing touches the
+  network: no SQLite, no subprocess. A file the user exports is the interface.
+
+The import dialog now names the formats and offers `.ini` / `.html` / `.htm`.
+
+### Tests
+
+Fixtures are **real exports**, not hand-written ones
+(`tests/fixtures/bookmarks/README.md` says where each came from): a Firefox
+profile file shipped on an ISO, a Safari export, and a Chrome/Google export with
+`&amp;` in an HREF and Thai titles. Two derivations are labelled as derived: one
+adds entities to titles (no real sample had one), one nests 40 folders to reach
+the depth bound.
+
+`scripts/test-netscape-import-stage1.sh`: 60 checks (also under
+AddressSanitizer) plus wiring, then seven mutations — all caught: detection
+disabled, routing removed, entities left undecoded, folder prefix dropped, title
+cap removed, over-cap entries uncounted, URI validation dropped.
+
+> Two mistakes of mine, both caught by the fixtures rather than by review: my
+> first expectation for the folder-depth test was 32 separators, but the 240-char
+> title cap cut at 22 — the depth bound was invisible until the fixture used
+> short folder names. And the first hostile-URI test copied 47 bytes from a
+> 29-byte literal, writing garbage into the tag; the "parser bug" was the test.
+
 ## 2.3.21 — Development
 
 Reader Mode stops being one fixed page. Text size, column width and theme are

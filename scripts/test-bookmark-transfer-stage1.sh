@@ -200,22 +200,24 @@ mutate "export counts skipped entries" \
             continue;'
 
 # Dropping invalid addresses silently, so a partial import looks complete.
+# v2.4.0 #1 moved this rule into the shared validator (one copy for the NiOn
+# export and the Netscape import), so the mutation follows it there.
 mutate "invalid address not counted" \
-    '            if (stats) {
-                if (strlen(uri) > NION_MAX_SAVED_URI_BYTES)
-                    stats->oversized++;
-                else
-                    stats->invalid_uri++;
-            }|||            (void)0;'
+    '        if (stats) {
+            if (strlen(uri) > NION_MAX_SAVED_URI_BYTES)
+                stats->oversized++;
+            else
+                stats->invalid_uri++;
+        }|||        (void)0;'
 
 # The double free that ASAN caught: freeing a title the entry now owns.
 mutate "title freed after being taken over" \
-    '        if (title && *title) {
-            entry->title = title;
-        } else {
-            entry->title = g_strdup(uri);
-            g_free(title);
-        }|||        entry->title = (title && *title) ? title : g_strdup(uri);
-        g_free(title);'
+    '    if (title && *title) {
+        entry->title = title;
+    } else {
+        entry->title = g_strdup(uri);
+        g_free(title);
+    }|||    entry->title = (title && *title) ? title : g_strdup(uri);
+    g_free(title);'
 
 echo "NiOn BOOKMARK TRANSFER (v2.3.13): PASS"

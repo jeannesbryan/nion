@@ -158,6 +158,7 @@ for test in \
   scripts/test-release-date-stage1.sh \
   scripts/test-safer-http-js-stage1.sh \
   scripts/test-reader-prefs-stage1.sh \
+  scripts/test-netscape-import-stage1.sh \
   scripts/test-bridges-stage1.sh; do
   if "$test" >/dev/null; then pass "$(basename "$test")"; else failmsg "$(basename "$test") failed"; fi
 done

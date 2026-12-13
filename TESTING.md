@@ -31,6 +31,7 @@ Before publishing a release, run the full static preflight and then validate the
 Final live smoke test:
 
 1. Standard / Safer / Safest behave as documented and survive restart.
+1b. Bookmarks → **Import…** accepts a `bookmarks.html` exported from Firefox or Chrome: the folder names appear as a `Folder / Title` prefix, `AT&amp;T`-style entities arrive decoded, a second import of the same file adds nothing (duplicates are counted), and importing a NiOn export still works.
 2. User-clicked `target=_blank` still opens inside NiOn; automatic popup attempts remain blocked.
 3. A user-clicked external protocol requires **Cancel / Open Anyway**; an automatic external-protocol attempt is blocked.
 4. Tor failure still blocks new navigation and active downloads without direct fallback.

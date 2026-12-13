@@ -850,9 +850,23 @@ on_bookmarks_import_clicked(GtkButton *button, gpointer user_data)
         return;
 
     GtkFileDialog *dialog = gtk_file_dialog_new();
-    gtk_file_dialog_set_title(dialog, "Import Bookmarks");
+    /* v2.4.0 #1: name the formats. "Import…" alone gave no hint that a
+     * bookmarks.html from another browser is the thing to pick. */
+    gtk_file_dialog_set_title(dialog,
+        "Import Bookmarks — NiOn export, or bookmarks.html from Firefox/Chrome");
+
+    GtkFileFilter *filter = gtk_file_filter_new();
+    gtk_file_filter_set_name(filter, "Bookmarks (NiOn export, Firefox/Chrome HTML)");
+    gtk_file_filter_add_pattern(filter, "*.ini");
+    gtk_file_filter_add_pattern(filter, "*.html");
+    gtk_file_filter_add_pattern(filter, "*.htm");
+    GListStore *filters = g_list_store_new(GTK_TYPE_FILE_FILTER);
+    g_list_store_append(filters, filter);
+    gtk_file_dialog_set_filters(dialog, G_LIST_MODEL(filters));
+
     gtk_file_dialog_open(dialog, GTK_WINDOW(app->window), NULL,
                          on_import_file_chosen, app);
+    g_object_unref(filters);
     g_object_unref(dialog);
 }
 

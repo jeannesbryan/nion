@@ -59,4 +59,26 @@ gboolean nion_bookmarks_read_file(const gchar *path, guint max_entries,
                                   GPtrArray *out, NionBookmarkImportStats *stats,
                                   GError **error);
 
+/* ---- v2.4.0 #1: Netscape bookmark files (Firefox / Chrome / Brave / Vivaldi) ----
+ *
+ * Those browsers export HTML. nion_bookmarks_read_file() detects that format by
+ * content and routes here, so callers do not need to know which browser produced
+ * the file. Both functions are exposed for the test harness: they take memory,
+ * not a path, so a fixture can exercise them without a temporary file.
+ *
+ * Folder nesting is flattened into a title prefix ("Folder / Title").
+ */
+
+/* TRUE when the content looks like a Netscape bookmark file. Content, never the
+ * file name: a mislabelled export must still take the right path. */
+gboolean nion_bookmarks_content_is_netscape(const gchar *data, gsize len);
+
+/* Parses data into out (entries freed with nion_bookmark_entry_free). Bounds are
+ * enforced here: max_entries caps how many are accepted, and the same URI and
+ * title limits as the NiOn export path apply. Entries left out by the cap are
+ * counted in stats->over_limit with stats->truncated set. */
+gboolean nion_bookmarks_parse_netscape(const gchar *data, gsize len, guint max_entries,
+                                       GPtrArray *out, NionBookmarkImportStats *stats,
+                                       GError **error);
+
 #endif
