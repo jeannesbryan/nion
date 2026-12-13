@@ -77,6 +77,8 @@ void action_zoom_in(GSimpleAction *action, GVariant *parameter, gpointer user_da
 void action_zoom_out(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 void action_zoom_reset(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 void action_reader_mode(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+/* v2.4.0 #8: import an onion client key (ClientOnionAuthDir). */
+void action_import_onion_key(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 /* v2.4.0 #6: named tab groups. */
 void action_save_tab_group(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 void action_open_tab_groups(GSimpleAction *action, GVariant *parameter, gpointer user_data);

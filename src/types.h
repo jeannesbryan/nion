@@ -453,6 +453,10 @@ struct _NionApp {
     gchar *data_dir;
     gchar *cache_dir;
     gchar *tor_dir;
+    /* v2.4.0 #8: ClientOnionAuthDir. Inside tor_dir, mode 0700, and passed to Tor
+     * only when it holds at least one validated key. NULL in a Private Window, so a
+     * key imported there cannot outlive the window. */
+    gchar *onion_auth_dir;
     gchar *cookie_file;
     gchar *download_dir;
     gchar *config_dir;

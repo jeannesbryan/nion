@@ -2,7 +2,7 @@
 
 NiOn is a minimal Linux browser built with C, GTK 4, and WebKitGTK 6. It opens both clearnet and Tor v3 `.onion` sites through its own bundled Tor runtime and is designed to fail closed rather than silently fall back to a direct connection.
 
-**Stable release: 2.3.24**  
+**Stable release: 2.3.25**  
 **Project focus: modular architecture, maintenance, compatibility, privacy/security fixes.**  
 **Platform: GNU/Linux x86_64 AppImage**
 
@@ -13,6 +13,7 @@ NiOn is a minimal Linux browser built with C, GTK 4, and WebKitGTK 6. It opens b
 - Routes clearnet and `.onion` browsing through bundled Tor.
 - Blocks new web navigation when Tor is unavailable or the Tor child process fails (fail-closed).
 - Supports multiple tabs, session restore, crash-safe recovery choices, pinned tabs, closed-tab recovery, bookmarks, downloads, per-site zoom, page find, printing/PDF, site information, temporary site permissions, per-site JavaScript control, lightweight native content blocking, WebKit tracking prevention, autoplay protection, selectable Security Levels, external-protocol confirmation, and popup/window escape hardening.
+- Opens onion services that require client authorization: ☰ → **Import Onion Client Key…** accepts a `*.auth_private` file (one key per file). The key is validated first — one line, a real 56-character v3 address, a secret that decodes to exactly 32 bytes — then written as `<address>.auth_private` inside `~/.local/share/nion/tor/onion-auth`, a directory only you can read (0700) holding files only you can read (0600). If that directory cannot be brought to that state, the feature stays off and Tor is started without it rather than with a path other users can read. Tor reads the directory at start-up, so a newly imported key takes effect after NiOn restarts. A Private Window can use keys that already exist but cannot import one.
 - Keeps named sets of tabs: ☰ → **Save Tabs as Group…** stores the addresses of the open tabs under a name (pinned tabs are left out, they belong to the session), and ☰ → **Open Tab Group…** reopens all of them. The name is display text only, and every address is validated both when the group is written and when it is opened, so a hand-edited file cannot make NiOn load something the address bar would refuse. A Private Window does not save groups at all.
 - Restores each tab where you left it: the scroll position is remembered per tab (measured once a scroll settles, written beside the address it belongs to in `session.ini`), and it is applied only when the restored tab loads that same address — a redirect or an error page opens at the top. Positions are bounded and clamped against the real document height, so a page that shrank since the session was saved still opens sensibly.
 - Imports bookmarks from another browser: a `bookmarks.html` exported by Firefox, Chrome, Brave or Vivaldi (and the older Safari format) is read directly — folders are kept as a `Folder / Title` prefix, entities are decoded, and a partial import reports what it skipped. NiOn's own export format still works, and the format is chosen by file content rather than by extension. Nothing is read from the other browser's database and nothing touches the network.

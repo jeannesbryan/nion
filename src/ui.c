@@ -20,6 +20,7 @@
 #include "bookmarks.h"
 #include "downloads.h"
 #include "settings.h"
+#include "onion-auth.h"
 #include "tab-groups.h"
 #include "bridge.h"
 #include "site-data.h"
@@ -2307,6 +2308,102 @@ void action_reader_theme_sepia(GSimpleAction *action, GVariant *parameter, gpoin
     nion_reader_set_theme(user_data, NION_READER_THEME_SEPIA);
 }
 
+/* ---- v2.4.0 #8: onion client authorization ----
+ *
+ * One file, one key. Tor reads the directory at start-up only, so the status line
+ * says what actually happens: the key takes effect after NiOn restarts. Saying
+ * "key added" and letting the user retry the onion in the same session would be a
+ * lie the interface tells about itself.
+ */
+static void nion_onion_auth_report(NionApp *app, const gchar *text)
+{
+    nion_set_status(app, text);
+}
+
+static void on_onion_key_file_chosen(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    NionApp *app = user_data;
+    GError *error = NULL;
+    GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), result, &error);
+    if (!file) {
+        /* Cancelling is not a failure. */
+        g_clear_error(&error);
+        return;
+    }
+
+    /* A Private Window may use existing keys but must not write a new one: a
+     * credential produced in an ephemeral session would outlive the window. */
+    if (app->is_private || !app->onion_auth_dir) {
+        nion_onion_auth_report(app, "● ONION KEYS CANNOT BE IMPORTED IN A PRIVATE WINDOW");
+        g_object_unref(file);
+        g_clear_error(&error);
+        return;
+    }
+
+    gchar *path = g_file_get_path(file);
+    g_object_unref(file);
+    if (!path) {
+        nion_onion_auth_report(app, "● THAT FILE HAS NO PATH NION CAN READ");
+        return;
+    }
+
+    gchar *content = NULL;
+    if (!g_file_get_contents(path, &content, NULL, &error)) {
+        gchar *text = g_strdup_printf("● KEY NOT IMPORTED — %s",
+                                      error && error->message ? error->message : "unreadable file");
+        nion_onion_auth_report(app, text);
+        g_free(text);
+        g_clear_error(&error);
+        g_free(path);
+        return;
+    }
+    g_free(path);
+
+    gchar *written = nion_onion_auth_write(app->onion_auth_dir, content, &error);
+    g_free(content);
+
+    if (!written) {
+        gchar *text = g_strdup_printf("● KEY NOT IMPORTED — %s",
+                                      error && error->message ? error->message : "invalid key");
+        nion_onion_auth_report(app, text);
+        g_free(text);
+        g_clear_error(&error);
+        return;
+    }
+    g_free(written);
+
+    guint count = nion_onion_auth_count(app->onion_auth_dir);
+    gchar *text = g_strdup_printf("● ONION KEY STORED (%u key%s) — "
+                                  "takes effect after NiOn restarts",
+                                  count, count == 1 ? "" : "s");
+    nion_onion_auth_report(app, text);
+    g_free(text);
+}
+
+void action_import_onion_key(GSimpleAction *action, GVariant *parameter, gpointer user_data)
+{
+    (void)action; (void)parameter;
+    NionApp *app = user_data;
+    if (!app || !app->window)
+        return;
+
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dialog,
+        "Import Onion Client Key — the *.auth_private file, one key per file");
+
+    GtkFileFilter *filter = gtk_file_filter_new();
+    gtk_file_filter_set_name(filter, "Onion client keys (*.auth_private)");
+    gtk_file_filter_add_pattern(filter, "*" NION_ONION_AUTH_SUFFIX);
+    GListStore *filters = g_list_store_new(GTK_TYPE_FILE_FILTER);
+    g_list_store_append(filters, filter);
+    gtk_file_dialog_set_filters(dialog, G_LIST_MODEL(filters));
+
+    gtk_file_dialog_open(dialog, GTK_WINDOW(app->window), NULL,
+                         on_onion_key_file_chosen, app);
+    g_object_unref(filters);
+    g_object_unref(dialog);
+}
+
 /* ---- v2.4.0 #6: named tab groups ----
  *
  * The cheap 80%: a name and a list of addresses. The name is display text only —
@@ -3563,6 +3660,8 @@ void nion_build_ui(NionApp *app)
     g_menu_append(menu, "New Private Window", "win.private-window");
     g_menu_append(menu, "New Identity", "win.new-identity");
     g_menu_append(menu, "Bridges (Censorship Circumvention)…", "win.bridges");
+    /* v2.4.0 #8: keys for onion services that require authorization. */
+    g_menu_append(menu, "Import Onion Client Key…", "win.import-onion-key");
     g_menu_append(menu, "Find in Page", "win.find");
     g_menu_append(menu, "Reader Mode", "win.reader-mode");
     /* v2.4.0 #4: Reader typography lives in a submenu, next to the toggle it

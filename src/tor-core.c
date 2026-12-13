@@ -7,6 +7,8 @@
 
 #include "config.h"
 #include "tor-core.h"
+#include "onion-auth.h"
+#include "tor-argv.h"
 #include "types.h"
 #include "bridge.h"
 #include "network.h"
@@ -626,16 +628,24 @@ gboolean nion_start_tor(NionApp *app)
     gchar *socks_endpoint = g_strdup_printf("%s:%u", NION_TOR_HOST, app->tor_socks_port);
     gchar *owner_pid = g_strdup_printf("%ld", (long)getpid());
 
-    app->tor_process = g_subprocess_new(
+    /* v2.4.0 #8: onion client authorization is offered only when the key directory
+     * is private (0700) and holds at least one validated key. Anything else and the
+     * option is simply absent: NiOn would rather open fewer services than hand Tor
+     * a directory another user can read. */
+    const gchar *onion_auth_dir = NULL;
+    if (app->onion_auth_dir && nion_onion_auth_usable(app->onion_auth_dir))
+        onion_auth_dir = app->onion_auth_dir;
+
+    gchar **tor_argv = nion_tor_argv_build(app->tor_binary_path, torrc_path,
+                                           app->tor_dir, socks_endpoint, owner_pid,
+                                           onion_auth_dir);
+    /* The cast is the documented shape of this API: g_subprocess_newv takes a
+     * const vector, and g_strfreev wants a mutable one. The vector is built above
+     * and never touched in between. */
+    app->tor_process = g_subprocess_newv((const gchar * const *)tor_argv,
         G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE,
-        &error,
-        app->tor_binary_path,
-        "-f", torrc_path,
-        "--DataDirectory", app->tor_dir,
-        "--SocksPort", socks_endpoint,
-        "--__OwningControllerProcess", owner_pid,
-        "--Log", "notice stdout",
-        NULL);
+        &error);
+    g_strfreev(tor_argv);
 
     g_free(owner_pid);
     g_free(socks_endpoint);
@@ -656,6 +666,8 @@ gboolean nion_start_tor(NionApp *app)
         g_printerr("[NiOn] Bridge mode: UseBridges 1 with %u configured bridge line(s)\n",
                    app->bridges->len);
     g_printerr("[NiOn] Tor data: %s\n", app->tor_dir);
+    if (onion_auth_dir)
+        g_printerr("[NiOn] Onion client keys: %s\n", onion_auth_dir);
     g_printerr("[NiOn] Tor config: %s\n", torrc_path);
     g_printerr("[NiOn] SOCKS: %s:%u\n", NION_TOR_HOST, app->tor_socks_port);
     g_printerr("[NiOn] Tor owner PID: %ld\n", (long)getpid());

@@ -88,6 +88,8 @@ executable(
   'src/reader.c',
   'src/scroll.c',
   'src/tab-groups.c',
+  'src/onion-auth.c',
+  'src/tor-argv.c',
   'src/navigation.c',
   'src/load-error.c',
   'src/per-site.c',

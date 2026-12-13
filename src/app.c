@@ -447,6 +447,7 @@ void nion_prepare_dirs(NionApp *app)
     app->data_dir = g_build_filename(g_get_user_data_dir(), "nion", NULL);
     app->cache_dir = g_build_filename(g_get_user_cache_dir(), "nion", NULL);
     app->tor_dir = g_build_filename(app->data_dir, "tor", NULL);
+    app->onion_auth_dir = g_build_filename(app->tor_dir, "onion-auth", NULL);
     app->cookie_file = g_build_filename(app->data_dir, "cookies.sqlite", NULL);
     app->config_dir = g_build_filename(g_get_user_config_dir(), "nion", NULL);
     app->preferences_file = g_build_filename(app->config_dir, "preferences.ini", NULL);
@@ -783,6 +784,12 @@ static void nion_open_private_window(NionApp *source)
     app->search_engine = g_strdup(owner->search_engine ? owner->search_engine : "duckduckgo");
     app->preferences_file = g_strdup(owner->preferences_file);
     app->bookmarks_file = g_strdup(owner->bookmarks_file);
+    /* v2.4.0 #8: an onion client key is the user's, not the window's, so a Private
+     * Window may USE the keys that already exist — otherwise protected services
+     * would be unreachable exactly where they matter most. Importing is refused in
+     * a Private Window by the action itself: a key copied there would be a
+     * credential written from an ephemeral session. */
+    app->onion_auth_dir = g_strdup(owner->onion_auth_dir);
     /* NiOn deliberately does NOT copy history_file here. Bookmarks are shared
      * with the normal window by design (documented in the leak audit); a URL
      * trail is not. Leaving the path NULL means even a mistaken call cannot
@@ -896,6 +903,7 @@ static void nion_cleanup(NionApp *app)
     g_clear_pointer(&app->data_dir, g_free);
     g_clear_pointer(&app->cache_dir, g_free);
     g_clear_pointer(&app->tor_dir, g_free);
+    g_clear_pointer(&app->onion_auth_dir, g_free);
     g_clear_pointer(&app->cookie_file, g_free);
     g_clear_pointer(&app->download_dir, g_free);
     g_clear_pointer(&app->config_dir, g_free);

@@ -579,6 +579,8 @@ static void nion_install_actions(NionApp *app)
         /* v2.4.0 #6: named tab groups. */
         { "save-tab-group", action_save_tab_group, NULL, NULL, NULL, {0} },
         { "open-tab-groups", action_open_tab_groups, NULL, NULL, NULL, {0} },
+        /* v2.4.0 #8: onion client authorization. */
+        { "import-onion-key", action_import_onion_key, NULL, NULL, NULL, {0} },
         { "print", action_print, NULL, NULL, NULL, {0} },
         { "fullscreen", action_fullscreen, NULL, NULL, NULL, {0} },
         { "back", action_back, NULL, NULL, NULL, {0} },

@@ -1,5 +1,65 @@
 # Changelog
 
+## 2.3.25 — Development
+
+NiOn can now open onion services that require client authorization. Tor reads a
+directory of `*.auth_private` files at start-up; NiOn previously never passed
+`ClientOnionAuthDir`, so those services were unreachable.
+
+### Importing a key
+
+☰ → **Import Onion Client Key…** takes one `*.auth_private` file, whose single
+line must be
+
+```text
+<56-character v3 address>.onion:descriptor:x25519:<base64 secret>
+```
+
+and is validated **before** anything is written:
+
+| check | why |
+|---|---|
+| exactly one non-empty line | silently keeping the first line of a multi-key file would drop keys without saying so |
+| 56 base32 characters (`a-z`, `2-7`) + `.onion` | a typed address with `1`, `0`, `8` or `9` is refused here, not by Tor at start-up |
+| second field `descriptor`, third `x25519` | anything else is not this key type |
+| secret decodes to exactly 32 bytes | a 16- or 33-byte secret is a start-up failure otherwise |
+
+### Where it goes
+
+`~/.local/share/nion/tor/onion-auth` (inside `tor_dir`), created with mode
+**0700**; the key file is created with **0600** and the mode is re-applied on
+every write, because an existing file keeps its mode through `O_TRUNC`.
+
+**Fail-closed:** if the directory carries any group/other permission bit, NiOn
+does not use it — Tor is started without the option rather than with a path other
+users can read. Same when the directory holds no validated key: an empty option
+would only make Tor start and then fail.
+
+The Tor argument vector moved into `src/tor-argv.c` so the one rule this feature
+needs is testable: **the option is absent when the feature is off**.
+
+Tor reads the directory only at start-up, so the status line says
+`takes effect after NiOn restarts` instead of letting the user retry the same
+session and conclude the key is wrong. A Private Window may use keys that already
+exist (otherwise protected services would be unreachable where they matter most)
+but cannot import one.
+
+### Tests
+
+`scripts/test-onion-auth-stage1.sh`: 53 checks (also under AddressSanitizer) —
+address length and charset ("one character too long, every character valid
+base32" is the case that isolates the length rule), the two fixed fields, secret
+length, multi-key refusal, directory mode, file mode including re-application, and
+the argument vector. Seven mutations, all caught: length unchecked, charset
+unchecked, secret length unchecked, multi-key truncated, world-readable directory
+accepted, mode not re-applied, option added unconditionally.
+
+> Two test bugs of mine were caught by the tools rather than by review:
+> AddressSanitizer found a one-byte heap overflow in my own fixture construction,
+> and the "file created with the umask" mutation survived because the following
+> `chmod` sets the final mode either way — so it is not listed, and the mutation
+> now targets the `chmod` with a pre-loosened existing file.
+
 ## 2.3.24 — Development
 
 Named sets of tabs, deliberately the cheap 80%: a name and a list of addresses.
