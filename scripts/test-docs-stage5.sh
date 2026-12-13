@@ -47,6 +47,50 @@ grep -Fq '## Private Window' PRIVACY.md || fail "PRIVACY Private Window boundary
 grep -Fq '## Release gate' TESTING.md || fail "TESTING release gate missing"
 pass "privacy/testing documentation retained"
 
+# --- Bridge transport documentation must match src/bridge.c (2.4.0, #9) ---
+# The array in src/bridge.c is the only truth about which transports NiOn enables.
+# README.md used to say it supported "every transport its verified Tor Expert
+# Bundle ships", which is false: the bundled lyrebird 0.10.0 also answers
+# `CMETHOD snowflake` (measured 2026-12-13). This check locks the document to the
+# code in both directions, so neither side can drift without someone noticing.
+bridge_src="src/bridge.c"
+[[ -r "$bridge_src" ]] || fail "$bridge_src is missing"
+
+# "    { \"obfs4\",     \"lyrebird\" },"  ->  obfs4:lyrebird
+mapfile -t transports < <(sed -n '/nion_bridge_transports\[\] *=/,/^};/p' "$bridge_src" \
+  | sed -n 's/^[[:space:]]*{[[:space:]]*"\([^"]*\)"[[:space:]]*,[[:space:]]*"\([^"]*\)"[[:space:]]*}.*/\1:\2/p')
+
+# Fail closed. An empty or implausibly short parse means the pattern went stale --
+# that is a broken check, not "NiOn enables nothing".
+(( ${#transports[@]} >= 4 )) || fail "parsed ${#transports[@]} transport(s) out of $bridge_src, expected at least 4 (stale pattern?)"
+
+bridge_doc="$(sed -n '/^### Bridges (censorship circumvention)/,/^### /p' README.md)"
+[[ -n "$bridge_doc" ]] || fail "README Bridges section not found"
+
+for pair in "${transports[@]}"; do
+  method="${pair%%:*}"
+  binary="${pair##*:}"
+  grep -Fq -- "\`$method\`" <<<"$bridge_doc" \
+    || fail "README Bridges section never names enabled transport '$method'"
+  grep -Fq -- "\`$binary\`" <<<"$bridge_doc" \
+    || fail "README Bridges section never names binary '$binary' (needed by '$method')"
+done
+pass "README names all ${#transports[@]} transports and their binaries from $bridge_src"
+
+if grep -Fq 'every transport its verified Tor Expert Bundle ships' README.md; then
+  fail "README still claims it supports every bundled transport; the bundle's lyrebird also answers CMETHOD snowflake"
+fi
+grep -Fq 'snowflake' <<<"$bridge_doc" \
+  || fail "README Bridges section no longer explains why snowflake is deliberately not exposed"
+
+# Two-way lock: if the code ever enables snowflake, the document above becomes a
+# lie, so this fails and names both files that must change together.
+for pair in "${transports[@]}"; do
+  [[ "${pair%%:*}" != "snowflake" ]] \
+    || fail "src/bridge.c now enables snowflake: update README.md and TESTING.md step 4 in the same commit"
+done
+pass "README transport claims match the code, including the deliberate snowflake exclusion"
+
 if [[ -e release/manifest/README.md ]]; then
   fail "release/manifest/README.md should be consolidated into BUILDING.md"
 fi

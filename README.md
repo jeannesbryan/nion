@@ -2,7 +2,7 @@
 
 NiOn is a minimal Linux browser built with C, GTK 4, and WebKitGTK 6. It opens both clearnet and Tor v3 `.onion` sites through its own bundled Tor runtime and is designed to fail closed rather than silently fall back to a direct connection.
 
-**Stable release: 2.3.18**  
+**Stable release: 2.3.19**  
 **Project focus: modular architecture, maintenance, compatibility, privacy/security fixes.**  
 **Platform: GNU/Linux x86_64 AppImage**
 
@@ -161,7 +161,8 @@ When an HTTPS clearnet page advertises a valid Tor v3 Onion-Location, NiOn shows
 
 Networks that block Tor outright can be reached through bridges — unlisted Tor relays that disguise the traffic. NiOn bundles the pluggable transports already and adds the configuration on top (menu ☰ → **Bridges (Censorship Circumvention)…**):
 
-- paste bridge lines one per line; NiOn supports every transport its verified Tor Expert Bundle ships — `obfs4`, `webtunnel`, `meek_lite` (via `lyrebird`) and `conjure`;
+- paste bridge lines one per line; NiOn enables four transports — `obfs4`, `webtunnel`, `meek_lite` (all three via `lyrebird`) and `conjure` (via `conjure-client`);
+- the bundled `lyrebird` 0.10.0 also answers `CMETHOD snowflake`, and NiOn deliberately does **not** expose it. Snowflake does not connect to the address on the bridge line: it links Pion WebRTC and picks its peer through Snowflake's rendezvous, so the line's address is a placeholder. A stored line would therefore claim something the dialog cannot check before saving, and this dialog's rule is that every transport is validated and its bundled binary located *first*. The refusal is itself tested (`TESTING.md`, step 4);
 - each transport is validated and its bundled binary located **before** the configuration is stored, so problems are reported in the dialog rather than as a broken Tor start-up;
 - **fail-closed:** with bridge mode enabled, if the list is empty, a line is malformed, or a required transport is missing, NiOn refuses to start Tor altogether. It never quietly connects without the bridges you asked for;
 - bridge lines are strictly validated (known transport, no control characters, no torrc keywords), so a stored line cannot inject an extra Tor directive;

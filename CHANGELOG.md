@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.3.19 — Stable
+
+A documentation claim that was not true, and a test so it cannot become untrue
+again. No code changed in this release.
+
+### README said NiOn supports every transport in the Tor Expert Bundle
+
+The bridge section read "NiOn supports every transport its verified Tor Expert
+Bundle ships". That was wrong, and measurably so. The bundled lyrebird 0.10.0 also
+advertises Snowflake:
+
+```text
+$ printf 'CMETHODS\n' | env TOR_PT_MANAGED_TRANSPORT_VER=1 \
+    TOR_PT_CLIENT_TRANSPORTS=snowflake,obfs4 lyrebird
+CMETHOD snowflake socks5 127.0.0.1:35007
+CMETHOD obfs4 socks5 127.0.0.1:38229
+```
+
+`src/bridge.c` enables four transports and never Snowflake, which is why
+`TESTING.md` step 4 requires a `snowflake` bridge line to be **refused**. The
+README now says four, names the binaries, and explains the exclusion in one
+line. The same binary cannot be a Snowflake volunteer proxy either —
+`SMETHOD-ERROR snowflake ServerFactory not implemented`, while `obfs4` returns a
+normal `SMETHOD` — so NiOn was never quietly donating bandwidth.
+
+Nothing user-visible changed; the document just stopped overstating.
+
+### The claim is now locked to the code, in both directions
+
+`scripts/test-docs-stage5.sh` (already in `release-preflight.sh`) reads the
+transport table out of `src/bridge.c` and asserts that the README Bridges section
+names every transport and every binary in it. It also fails if the overstatement
+comes back, if the Snowflake explanation disappears, or if `src/bridge.c` ever
+*gains* Snowflake — that last one names both files that must change together.
+
+The parser fails closed: if the table cannot be found (pattern went stale), the
+check reports "parsed 0 transport(s) … expected at least 4" instead of passing on
+an empty list. Six mutations were applied to a throwaway copy — restored
+overstatement, deleted explanation, dropped transport, wrong binary name,
+Snowflake added to the code, renamed table — and all six turned the check red
+while the unmutated copy stayed green.
+
 ## 2.3.18 — Stable
 
 The bundled Tor daemon was one security release behind.
