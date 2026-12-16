@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.4.0 — Stable
+
+NiOn 2.4.0 is the first release since 2.3.18. It ships all seven items the owner
+approved on 2026-12-13, which were built as 2.3.19 through 2.3.25 and never
+released on their own.
+
+### Scope, stated plainly
+
+`docs/roadmap-2.4.md` §3 sliced the work across three releases: #1, #3 and #9 in
+2.4.0; #4 and #2 in 2.5.0; #6 and #8 in 2.6.0. That slicing did not survive
+contact with the work: each item needed its own guarded version bump to be
+tested in isolation, so 2.3.19, 2.3.20, 2.3.21, 2.3.22, 2.3.23, 2.3.24 and
+2.3.25 each carry exactly one item, and this release collects them.
+
+Nothing in the slicing was a promise about behaviour, and no item was added
+beyond the seven. 2.5.0 and 2.6.0 therefore have no assigned content left; that
+is a decision for the owner, not a gap this release quietly fills.
+
+### What is in it
+
+| Item | Feature | Version |
+|---|---|---|
+| #9 | the README stops claiming every bundled transport is exposed | 2.3.19 |
+| #3 | Safer stops running JavaScript on unencrypted `http` pages | 2.3.20 |
+| #4 | Reader text size, column width and theme | 2.3.21 |
+| #1 | import bookmarks from Firefox, Chrome, Brave, Vivaldi | 2.3.22 |
+| #2 | a restored tab opens where you left it | 2.3.23 |
+| #6 | save the open tabs as a named group, reopen later | 2.3.24 |
+| #8 | onion services that require client authorization | 2.3.25 |
+
+Each of the seven has its own `scripts/test-*-stage1.sh` guard, and every one of
+those guards was checked with mutations that are required to fail. The detail
+stays in the per-version entries below, which are unchanged.
+
+### What this release does not claim
+
+Three of the seven have been verified at the decision layer and the wiring layer,
+not in a real window against a real Tor circuit: scroll restore (#2), the Reader
+dialog (#4) and the tab group dialog (#6). Their logic and their persistence are
+tested; their appearance under a running session is not.
+
 ## 2.3.25 — Development
 
 NiOn can now open onion services that require client authorization. Tor reads a
