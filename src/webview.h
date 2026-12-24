@@ -43,6 +43,10 @@ typedef struct {
      * list. webview.c updates the bar when a page starts loading, and that is
      * not the user typing, so it must not trigger suggestions. */
     void (*set_address_text)(NionApp *app, const gchar *text);
+    /* v2.4.1: fill the bottom line with the address a hovered link would open,
+     * or clear it with NULL. Kept as a callback so webview.c never reaches into
+     * ui.c directly. */
+    void (*set_link_preview)(NionApp *app, const gchar *uri);
     /* v2.3.2 (T1-4): show the internal start page. Used after a Tor retry so
      * the stale error page is replaced by the live bootstrap state. */
     void (*load_home)(NionTab *tab);
@@ -59,8 +63,9 @@ void on_webview_progress_changed(GObject *object, GParamSpec *pspec, gpointer us
 void on_webview_insecure_content_detected(WebKitWebView *web_view, WebKitInsecureContentEvent event, gpointer user_data);
 void on_webview_web_process_terminated(WebKitWebView *web_view, WebKitWebProcessTerminationReason reason, gpointer user_data);
 void on_webview_load_changed(WebKitWebView *web_view, WebKitLoadEvent event, gpointer user_data);
-void on_webview_scroll(GtkEventControllerScroll *controller, gdouble dx, gdouble dy,
-                       gpointer user_data);
+gboolean on_webview_scroll(GtkEventControllerScroll *controller, gdouble dx, gdouble dy,
+                           gpointer user_data);
+void on_webview_mouse_target_changed(WebKitWebView *web_view, WebKitHitTestResult *hit_test_result, guint modifiers, gpointer user_data);
 gboolean on_webview_load_failed(WebKitWebView *web_view, WebKitLoadEvent load_event, const gchar *failing_uri, GError *error, gpointer user_data);
 gboolean on_webview_tls_failed(WebKitWebView *web_view, const gchar *failing_uri, GTlsCertificate *certificate, GTlsCertificateFlags errors, gpointer user_data);
 gboolean on_webview_decide_policy(WebKitWebView *web_view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType decision_type, gpointer user_data);

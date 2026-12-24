@@ -65,6 +65,11 @@ static void nion_set_address_text(NionApp *app, const gchar *text)
     if (s_webview_callbacks.set_address_text) s_webview_callbacks.set_address_text(app, text);
 }
 
+static void nion_link_preview(NionApp *app, const gchar *uri)
+{
+    if (s_webview_callbacks.set_link_preview) s_webview_callbacks.set_link_preview(app, uri);
+}
+
 static void nion_load_home(NionTab *tab)
 {
     if (s_webview_callbacks.load_home) s_webview_callbacks.load_home(tab);
@@ -520,23 +525,52 @@ static gboolean nion_scroll_probe_timeout(gpointer user_data)
 
 /* A wheel/touch scroll schedules one measurement. The debounce is the same idea
  * the session save already uses: measure once the user has stopped, not on every
- * event. */
-void on_webview_scroll(GtkEventControllerScroll *controller, gdouble dx, gdouble dy,
-                       gpointer user_data)
+ * event.
+ *
+ * The signal returns gboolean, and FALSE is the whole point: TRUE means the
+ * controller claimed the event and WebKit never sees it. This handler has no
+ * reason to claim a wheel event (2.4.0 declared it void, so the undefined
+ * register value was read as TRUE and the page stopped scrolling). */
+gboolean on_webview_scroll(GtkEventControllerScroll *controller, gdouble dx, gdouble dy,
+                           gpointer user_data)
 {
     (void)controller;
     (void)dx;
     NionTab *tab = user_data;
     if (!tab || !tab->web_view || tab->home_page || tab->error_page)
-        return;
+        return FALSE;
     if (dy == 0.0)
-        return; /* horizontal or no movement: not a position change */
+        return FALSE; /* horizontal or no movement: not a position change */
 
     if (tab->scroll_probe_id)
         g_source_remove(tab->scroll_probe_id);
     tab->scroll_probe_id = g_timeout_add(NION_SCROLL_SAVE_DELAY_MS,
                                          nion_scroll_probe_timeout,
                                          g_object_ref(tab->page));
+    return FALSE;
+}
+
+/* v2.4.1: the address of the link under the pointer. WebKit reports the mouse
+ * target itself (no injected listener), and a link target carries the URI a
+ * click would open. Only the current tab may write the bottom line: a
+ * background tab also receives the signal while the pointer moves, and it must
+ * not overwrite the visible tab's hint. */
+void on_webview_mouse_target_changed(WebKitWebView *web_view,
+                                     WebKitHitTestResult *hit_test_result,
+                                     guint modifiers, gpointer user_data)
+{
+    (void)web_view;
+    (void)modifiers;
+    NionTab *tab = user_data;
+    if (!tab || !tab->app)
+        return;
+    if (tab != nion_current_tab(tab->app))
+        return;
+
+    const gchar *uri = NULL;
+    if (hit_test_result && webkit_hit_test_result_context_is_link(hit_test_result))
+        uri = webkit_hit_test_result_get_link_uri(hit_test_result);
+    nion_link_preview(tab->app, uri);
 }
 
 /* Applies a position saved with the session, once, and only if the page that
@@ -579,6 +613,10 @@ void on_webview_load_changed(WebKitWebView *web_view, WebKitLoadEvent event, gpo
 
     switch (event) {
     case WEBKIT_LOAD_STARTED: {
+        /* v2.4.1: a hover hint describes the page that was on screen. Once a
+         * navigation starts, it no longer describes what is loading. */
+        if (tab == nion_current_tab(app))
+            nion_link_preview(app, NULL);
         /* v2.3.14: a new navigation starts a new report. The page host is NOT
          * taken here: at this point the view can still report the previous
          * address, which is the mistake that made the first attempt classify

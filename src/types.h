@@ -349,6 +349,10 @@ struct _NionApp {
     gboolean tab_filter_updating;
     GtkWidget *progress_bar;
     GtkWidget *status_label;
+    /* v2.4.1: the address of the link under the pointer. A label of its own
+     * rather than the Tor status line, because Tor state must not be replaced
+     * by a hover hint and the hint must vanish when the pointer leaves. */
+    GtkWidget *link_preview;
     GtkWidget *downloads_panel;
     GtkWidget *downloads_list;
     GtkWidget *downloads_window;

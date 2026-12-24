@@ -30,6 +30,7 @@
 #include "autocomplete.h"
 #include "idn-guard.h"
 #include "idn-banner.h"
+#include "link-preview.h"
 #include "content-filter.h"
 #include "privacy-dashboard.h"
 #include "data-saver.h"
@@ -1440,6 +1441,29 @@ void nion_update_idn_notice(NionApp *app)
     g_free(host);
 }
 
+/* v2.4.1: the address of the link the pointer is over. Called with the URI from
+ * WebKit's hit test, or NULL to clear it when the pointer leaves a link, when
+ * the tab changes or when a navigation starts. The text comes from
+ * src/link-preview.c, where it can be tested without a display. */
+void nion_update_link_preview(NionApp *app, const gchar *uri)
+{
+    if (!app || !app->link_preview)
+        return;
+
+    gchar *text = nion_link_preview_text(uri);
+    gtk_label_set_text(GTK_LABEL(app->link_preview), text ? text : "");
+    gtk_widget_set_visible(app->link_preview, text != NULL);
+
+    /* Measured, not assumed: the window test reads this line to know the hover
+     * reached the bottom line, since a hidden label is not observable from
+     * outside the process. */
+    if (g_getenv("NION_TAB_DEBUG"))
+        g_printerr("link-preview visible=%s text=%s\n",
+                   text ? "yes" : "no", text ? text : "(hidden)");
+
+    g_free(text);
+}
+
 /* The notice has to follow the address as it is typed, not only when a page
  * finishes loading: the moment an imitation matters is the moment before the
  * user presses Enter, and on a failed or blocked load the page never arrives at
@@ -1990,6 +2014,10 @@ static void on_notebook_switch_page(GtkNotebook *notebook,
     (void)page_num;
     NionApp *app = user_data;
     NionTab *tab = nion_current_tab(app);
+
+    /* v2.4.1: a hover hint describes the tab that was on screen; switching away
+     * must not leave that address describing a different page. */
+    nion_update_link_preview(app, NULL);
 
     /* v2.1 tab discard: switching to a suspended tab revives it through the
      * normal Tor-gated load path, and the freshly active tab is marked
@@ -3378,6 +3406,10 @@ void nion_apply_css(void)
         ".nion-idn-banner-info { opacity: 0.90; }"
         ".nion-idn-banner-suspicious { background-color: alpha(#c0392b,0.16); "
         "border-bottom: 2px solid #c0392b; font-weight: 700; }"
+        /* v2.4.1: the address a hovered link would open. A quiet line above the
+         * Tor status, shown only while the pointer is over a link. */
+        ".nion-link-preview { padding: 4px 10px; font-size: 0.84em; opacity: 0.82; "
+        "border-top: 1px solid alpha(currentColor,0.10); }"
         ".nion-autocomplete row { border-radius: 0; }"
         ".nion-onion-badge { min-width: 54px; padding: 3px 10px; border-radius: 999px; font-weight: 700; }"
         ".nion-site-info-warning { font-weight: 800; }"
@@ -3863,6 +3895,15 @@ void nion_build_ui(NionApp *app)
     gtk_box_append(GTK_BOX(root), app->notebook);
 
     nion_build_downloads_window(app);
+
+    /* v2.4.1: the address of the link under the pointer. Hidden until a link is
+     * hovered; a separate label so the Tor status line above stays truthful. */
+    app->link_preview = gtk_label_new(NULL);
+    gtk_label_set_xalign(GTK_LABEL(app->link_preview), 0.0f);
+    gtk_label_set_ellipsize(GTK_LABEL(app->link_preview), PANGO_ELLIPSIZE_MIDDLE);
+    gtk_widget_add_css_class(app->link_preview, "nion-link-preview");
+    gtk_widget_set_visible(app->link_preview, FALSE);
+    gtk_box_append(GTK_BOX(root), app->link_preview);
 
     app->status_label = gtk_label_new("○ CONNECTING TO TOR… 0%");
     gtk_label_set_xalign(GTK_LABEL(app->status_label), 0.0f);

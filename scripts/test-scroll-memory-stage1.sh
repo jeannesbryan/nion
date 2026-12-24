@@ -86,15 +86,27 @@ if webview.count("nion_scroll_restore_script(") != 1:
                     % webview.count("nion_scroll_restore_script("))
 
 # The measurement must be debounced, not run on every scroll event.
-scroll_cb = re.search(r"void on_webview_scroll\(.*?\n\}", webview, re.S)
+#
+# The signature is not cosmetic: GtkEventControllerScroll::scroll is a gboolean
+# signal. A void handler leaves the return register undefined and GTK reads it as
+# TRUE (claimed) often enough that the page never scrolls - the 2.4.0 regression.
+scroll_cb = re.search(r"gboolean on_webview_scroll\(.*?\n\}", webview, re.S)
 if not scroll_cb:
-    problems.append("webview.c has no on_webview_scroll")
+    problems.append("webview.c has no gboolean on_webview_scroll (a void handler "
+                    "reads back garbage and can claim the scroll event)")
 else:
     body = scroll_cb.group(0)
     if "g_timeout_add(NION_SCROLL_SAVE_DELAY_MS" not in body:
         problems.append("the position is measured on every scroll event instead of on a delay")
     if "g_source_remove(tab->scroll_probe_id)" not in body:
         problems.append("an older pending measurement is not cancelled")
+    if "return FALSE;" not in body:
+        problems.append("on_webview_scroll never returns FALSE, so GTK may treat the event as claimed")
+    if "return TRUE" in body:
+        problems.append("on_webview_scroll claims a scroll event; WebKit must receive it")
+
+if "gboolean on_webview_scroll(" not in read("webview.h"):
+    problems.append("webview.h does not declare on_webview_scroll as gboolean")
 
 if "on_webview_scroll" not in main_c or "gtk_event_controller_scroll_new" not in main_c:
     problems.append("no scroll controller is attached, so nothing is ever measured")
@@ -143,6 +155,30 @@ if problems:
     sys.exit(1)
 print("PASS: measured on a delay, paired with its address, applied once after a real load")
 PY
+
+# ---------------------------------------------------------------- part 2b
+# The signature as the compiler sees it: GtkEventControllerScroll::scroll is a
+# gboolean signal, so the handler's address must be assignable to a
+# gboolean-returning function pointer. With `void on_webview_scroll` this fails
+# under -Werror=incompatible-pointer-types; the -fsyntax-only probe links nothing.
+if pkg-config --exists gtk4 webkitgtk-6.0; then
+    cat > "$BUILD_DIR/sigprobe.c" <<'C'
+#include "types.h"
+#include "webview.h"
+gboolean (*nion_scroll_probe_signature)(GtkEventControllerScroll *, gdouble, gdouble,
+                                         gpointer) = on_webview_scroll;
+C
+    if cc -std=c11 -fsyntax-only -Werror=incompatible-pointer-types \
+          -I"$SRC" $(pkg-config --cflags gtk4 webkitgtk-6.0) \
+          "$BUILD_DIR/sigprobe.c" 2>"$BUILD_DIR/sig.log"; then
+        pass "on_webview_scroll has the gboolean signature the scroll signal expects"
+    else
+        cat "$BUILD_DIR/sig.log" >&2
+        fail "on_webview_scroll is not a gboolean handler: the scroll signal would claim every wheel event"
+    fi
+else
+    echo "SKIP: gtk4/webkitgtk-6.0 headers missing; the signature probe did not run"
+fi
 
 # ---------------------------------------------------------------- part 3
 mutate() {

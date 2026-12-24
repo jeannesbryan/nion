@@ -87,6 +87,7 @@ executable(
   'src/shortcuts.c',
   'src/reader.c',
   'src/scroll.c',
+  'src/link-preview.c',
   'src/tab-groups.c',
   'src/onion-auth.c',
   'src/tor-argv.c',

@@ -41,6 +41,8 @@ void nion_set_address_text(NionApp *app, const gchar *text);
  * encoded name, and describe what it resolves to. Clears itself for a plain
  * ASCII host. */
 void nion_update_idn_notice(NionApp *app);
+/* v2.4.1: show, or clear with NULL, the address a hovered link would open. */
+void nion_update_link_preview(NionApp *app, const gchar *uri);
 void nion_load_uri(NionTab *tab, const gchar *uri);
 void nion_load_home(NionTab *tab);
 void nion_refresh_home_pages(NionApp *app);

@@ -1,5 +1,83 @@
 # Changelog
 
+## 2.4.1 — Stable
+
+A regression fix and one addition.
+
+### Fixed: the mouse wheel did not scroll a page
+
+2.4.0 declared `on_webview_scroll` as `void`, but
+`GtkEventControllerScroll::scroll` is a `gboolean` signal. GTK reads the return
+register of a `void` handler as the signal's answer, and what it found there was
+treated as `TRUE`: the controller claimed every wheel event and WebKit never saw
+it. Dragging the scrollbar still worked because that is not a scroll event.
+
+Measured before changing anything, with a minimal GTK4 + WebKitGTK 6 window and
+six wheel clicks from `xdotool`:
+
+| setup | events at handler | `window.scrollY` after |
+|---|---|---|
+| no scroll controller | 0 | 264 |
+| controller + `void` handler (2.4.0) | 6 | 0 |
+| controller + `gboolean` handler returning `FALSE` | 6 | 264 |
+| controller + handler returning `TRUE` | 6 | 0 |
+
+The handler now returns `gboolean` and `FALSE` on every path: it only schedules
+the position measurement, it never needs to claim the event. `webview.h` carries
+the same signature. `scripts/test-scroll-memory-stage1.sh` now requires that
+signature and compiles a `-fsyntax-only` probe that assigns the handler to a
+`gboolean`-returning pointer with `-Werror=incompatible-pointer-types`, so a
+`void` declaration cannot come back unnoticed.
+
+### New: the destination of a hovered link
+
+While the pointer rests on a link, its address is shown in a line above the Tor
+status bar. It comes from WebKit's own `mouse-target-changed` signal and
+`WebKitHitTestResult` (`context_is_link` + `get_link_uri`); no JavaScript or
+injected listener is involved, and a background tab cannot overwrite the
+visible tab's line.
+
+The line is cleared when the pointer leaves the link, when the tab changes, and
+when a navigation starts: a hint must not outlive the page it described. It is a
+separate widget from the Tor status label, so Tor state is never replaced by a
+hover hint.
+
+What it displays is display text, not a navigation decision: NiOn's protocol and
+local-network rules still decide what a click may load. The rules live in
+`src/link-preview.c`, which has no GTK or WebKit and no network code:
+
+- NULL, empty or whitespace-only input shows nothing;
+- control characters (newlines, tabs, DEL, C1 controls) become spaces, so a link
+  attribute cannot break the single bottom line, and `https://a\nb` does not
+  silently read as `https://ab`;
+- invalid UTF-8 is repaired with the Unicode replacement character before it
+  reaches the label;
+- surrounding whitespace is trimmed;
+- an address longer than 512 characters is cut to the bound on a character
+  boundary (not a byte boundary) and ends in an ellipsis.
+
+`scripts/test-link-preview-stage1.sh`: 23 checks over those rules (also under
+AddressSanitizer), wiring assertions, and six mutations, all caught: control
+characters kept, whitespace not trimmed, bound off by one, ellipsis dropped,
+empty input shown, invalid UTF-8 not repaired.
+
+### Verified in a real window
+
+Measured on 2026-12-24 (WIB) with the local build, WebKitGTK 2.52.6 and Tor
+daemon 0.4.9.18 against a real Wikipedia page:
+
+- wheel scrolling moved the page and the settled position was written to
+  `session.ini` as `scroll-y=710` (in the standalone GTK4 + WebKitGTK probe, the
+  `void` handler of 2.4.0 left `window.scrollY` at 0 after the same six clicks);
+- hovering a link logged
+  `link-preview visible=yes text=https://en.wikipedia.org/wiki/Anonymity`, and
+  moving the pointer off the link logged `link-preview visible=no`;
+- a screenshot of the running window shows the address line above the Tor
+  status line.
+
+The scroll signature probe was checked the other way too: declared `void`, the
+same `-fsyntax-only` compile fails on `-Werror=incompatible-pointer-types`.
+
 ## 2.4.0 — Stable
 
 NiOn 2.4.0 is the first release since 2.3.18. It ships all seven items the owner

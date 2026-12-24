@@ -510,6 +510,11 @@ static NionTab *nion_new_tab_internal(NionApp *app, const gchar *uri, gboolean s
     g_signal_connect(tab->web_view, "decide-policy", G_CALLBACK(on_webview_decide_policy), tab);
     g_signal_connect(tab->web_view, "permission-request", G_CALLBACK(on_permission_request), tab);
     g_signal_connect(tab->web_view, "context-menu", G_CALLBACK(on_webview_context_menu), tab);
+    /* v2.4.1: the address a hovered link would open, shown at the bottom of the
+     * window. WebKit reports the mouse target itself, so no JavaScript or
+     * injected event listener is needed. */
+    g_signal_connect(tab->web_view, "mouse-target-changed",
+                     G_CALLBACK(on_webview_mouse_target_changed), tab);
     g_signal_connect(tab->web_view, "create", G_CALLBACK(on_webview_create), app);
 
     if (uri) {
@@ -789,6 +794,7 @@ static void on_activate(GtkApplication *application, gpointer user_data)
         .show_external_protocol_prompt = nion_show_external_protocol_prompt,
         .request_new_identity = nion_activate_new_identity,
         .set_address_text = nion_set_address_text,
+        .set_link_preview = nion_update_link_preview,
         .load_home = nion_load_home,
     };
     nion_webview_set_callbacks(&webview_callbacks);

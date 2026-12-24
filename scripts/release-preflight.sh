@@ -160,6 +160,7 @@ for test in \
   scripts/test-reader-prefs-stage1.sh \
   scripts/test-netscape-import-stage1.sh \
   scripts/test-scroll-memory-stage1.sh \
+  scripts/test-link-preview-stage1.sh \
   scripts/test-tab-groups-stage1.sh \
   scripts/test-onion-auth-stage1.sh \
   scripts/test-bridges-stage1.sh; do
