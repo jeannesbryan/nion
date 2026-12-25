@@ -39,7 +39,8 @@ grep -Fq '## Build from source' README.md || fail "README concise build section 
 pass "README is product-focused"
 
 grep -Fq '## Build the AppImage' BUILDING.md || fail "BUILDING AppImage procedure missing"
-grep -Fq '## Manual GitHub release' BUILDING.md || fail "BUILDING manual release procedure missing"
+grep -Fq '## GitHub release' BUILDING.md || fail "BUILDING GitHub release procedure missing"
+grep -Fq 'A manual release after local validation' BUILDING.md || fail "BUILDING manual release procedure missing"
 grep -Fq '## Bundled Tor' BUILDING.md || fail "BUILDING Tor packaging notes missing"
 pass "technical build/release guidance consolidated"
 

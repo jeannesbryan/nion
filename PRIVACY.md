@@ -172,7 +172,7 @@ Neither ITP nor autoplay protection changes Tor routing. They are defense-in-dep
 
 ## Per-site JavaScript
 
-Normal browsing stores only explicit **disabled** JavaScript site rules in `~/.config/nion/site-javascript.ini`. The store is bounded, written atomically, and can reveal hostnames for which JavaScript was disabled.
+Normal browsing stores explicit per-site JavaScript exceptions in `~/.config/nion/site-javascript.ini`: hostnames where JavaScript is disabled, and (under Safest) hostnames where it was explicitly enabled. The store is bounded, written atomically, and can reveal those hostnames.
 
 Private Window does not read the normal JavaScript-rule file. Private JavaScript changes are held only in memory for that Private Window. JavaScript changes reload the current page so the selected rule applies from the start of the next document load.
 

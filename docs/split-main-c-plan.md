@@ -1,7 +1,7 @@
 # NiOn 2.0.0 — `main.c` Split Plan (Completed)
 
 > Status: **DONE** — the god-file is dead. `src/main.c` went from **10,822 lines**
-> (~86% of `src/`, ~224 top-level functions) to a **599-line coordinator core**.
+> (at that point the whole of `src/`) to a **599-line coordinator core**.
 > This document is the permanent record of the module map, dependency policy,
 > extraction order, and verification used during Phases 0–7.
 

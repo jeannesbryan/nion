@@ -242,9 +242,9 @@ NiOn keeps compatibility floors separate from the release baseline. The release 
 - release baseline GLib: 2.80.0;
 - supported C library floor: **glibc 2.39** (Ubuntu 24.04 LTS / Linux Mint 22.x).
 
-NiOn ships its own GTK, GLib and WebKitGTK but deliberately uses the system C library, so releases are built in a container pinned to that floor (`./scripts/build-release-container.sh`). `scripts/check-glibc-floor.sh` fails the build if any bundled library requires a newer libc, and the AppImage refuses to start on an older system with an explanation instead of raw loader errors.
+NiOn ships its own GTK, GLib and WebKitGTK but deliberately uses the system C library, so a release is built on a host at or below that floor: the release workflow runs on the `ubuntu-24.04` runner (glibc 2.39), and on a newer host `./scripts/build-release-container.sh` does the same inside a pinned `ubuntu:24.04` container. `scripts/check-glibc-floor.sh` fails the build if any bundled library requires a newer libc, and the AppImage refuses to start on an older system with an explanation instead of raw loader errors.
 
-The AppImage also records the actual GTK/WebKitGTK/GLib/glibc versions of its build host in the bundled `BUILD-INFO`.
+The AppImage also records in the bundled `BUILD-INFO` the actual GTK, WebKitGTK, libsoup and GLib versions of its build host, plus the C library floor and the highest `GLIBC_*` version any bundled ELF file requires.
 
 ## Strengths
 
@@ -278,17 +278,26 @@ The AppImage also records the actual GTK/WebKitGTK/GLib/glibc versions of its bu
 | `Ctrl+R` / `F5` | Reload |
 | `Ctrl+Shift+R` | Reload without cache |
 | `Ctrl+F` | Find in page |
+| `Ctrl+Alt+R` | Reader mode |
 | `Ctrl++` / `Ctrl+=` | Zoom in |
 | `Ctrl+-` | Zoom out |
 | `Ctrl+0` | Reset zoom and forget site override |
 | `Ctrl+P` | Print / Save as PDF |
 | `Ctrl+Tab` / `Ctrl+PageDown` | Next tab |
 | `Ctrl+Shift+Tab` / `Ctrl+PageUp` | Previous tab |
+| `Ctrl+Shift+A` | List every open tab and filter it |
 | `Ctrl+J` | Downloads / Private Downloads |
 | `Ctrl+D` | Bookmark current page |
+| `Ctrl+H` | History |
+| `Ctrl+Shift+S` | Save this page for later |
+| `Ctrl+Shift+B` | Reading list |
+| `Ctrl+Shift+D` | Data Saver for this tab |
+| `Ctrl+Shift+M` | Suspend every background tab now |
+| `Ctrl+Shift+U` | Start over with a new identity |
 | `Alt+Left` | Back |
 | `Alt+Right` | Forward |
 | `F11` | Fullscreen |
+| `F1` | Show this list of shortcuts |
 
 ## Persistent profile
 
@@ -345,7 +354,7 @@ See [BUILDING.md](BUILDING.md) for the complete build/release procedure and [TES
 
 ## Documentation
 
-- [BUILDING.md](BUILDING.md) — source build, AppImage build, manifest, and manual release flow.
+- [BUILDING.md](BUILDING.md) — source build, AppImage build, manifest, and the run of the GitHub release workflow.
 - [TESTING.md](TESTING.md) — regression, runtime, Tor, private-session, and AppImage checks.
 - [PRIVACY.md](PRIVACY.md) — privacy model, persistence boundaries, and known limitations.
 - [SECURITY.md](SECURITY.md) — security-reporting scope.

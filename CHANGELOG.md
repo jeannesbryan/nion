@@ -2049,7 +2049,7 @@ and its verification, so the 2.2.0 behaviour guarantees are untouched.
 
 ### Modular architecture
 
-- Completed the decomposition of the former single-file `src/main.c` (~10.8k lines, ~86% of `src/`) into focused modules, each with a matching `.h` interface and a one-directional dependency policy.
+- Completed the decomposition of the former single-file `src/main.c` (~10.8k lines, then the whole of `src/`) into focused modules, each with a matching `.h` interface and a one-directional dependency policy.
 - `src/types.h` — shared types/constants; `src/util.c` — pure helpers; `src/navigation.c` — URI/protocol predicates.
 - `src/per-site.c`, `src/permission.c`, `src/privacy.c`, `src/content-filter.c` — leaf site/permission/privacy/content-filter state.
 - `src/tor-core.c`, `src/network.c` — bundled-Tor subprocess lifecycle, dead-SOCKS fail-closed routing, and download wiring; decoupled from the UI through a `NionTorCallbacks` status/error/progress surface.

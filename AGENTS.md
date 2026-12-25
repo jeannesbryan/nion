@@ -94,7 +94,8 @@ docs/           拆分 plan 等技术文档
 **`main.c` 上帝文件拆分已完成**(主线,非分支)。
 
 - 结果: `src/main.c` 从 ~10.8k 行降至 **~600 行**协调核心(入口、`on_activate`
-  回调注册、GAction 表、webview 创建中枢、安全胶水)。
+  回调注册、GAction 表、webview 创建中枢、安全胶水)。2.0.0 时是 599 行;
+  2.4.1 时已回到 903 行(功能增加), 拆分仍然成立。
 - 模块地图与函数映射: `docs/split-main-c-plan.md` 与 `docs/main-c-function-inventory.md`。
 - 纪律(§5)仍然有效: 任何未来新增模块都必须在 `meson.build` 的
   `executable()` 源列表登记、只移动不改语义、独立 commit、依赖单向。

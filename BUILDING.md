@@ -201,7 +201,7 @@ cross-distribution container smoke test when `podman` or `docker` is available:
 ```
 
 That test is the one that would have caught the 2.1.0 loader failure: it extracts
-and starts the AppImage inside `ubuntu:24.04` (the pinned floor), `debian:stable`
+and starts the AppImage inside `ubuntu:24.04` (the pinned floor), `debian:stable-slim`
 and `fedora:latest`. In CI it is mandatory — the release workflow sets
 `NION_REQUIRE_CONTAINER_TEST=1`, which turns a missing container engine into a
 failure rather than a warning.
@@ -244,22 +244,30 @@ Therefore replacing the AppImage normally keeps normal cookies, site data, bookm
 
 Private Window browsing/session/download history is intentionally not persisted into those normal stores.
 
-## Manual GitHub release
+## GitHub release
 
-NiOn's preferred release flow is manual after local validation.
+`.github/workflows/release.yml` runs on a `v*` tag push and on `workflow_dispatch`. On a
+tag push it checks the tag against `release/manifest/NION_VERSION`, refuses a runner
+whose glibc is newer than the supported floor, builds the AppImage on `ubuntu-24.04`,
+runs `scripts/release-preflight.sh` with `NION_REQUIRE_CONTAINER_TEST=1`, and uploads
+`dist/<name>.AppImage` plus its `.sha256` to the GitHub Release — creating it, or
+replacing the assets of an existing release (`gh release upload --clobber`). The
+2.4.1 AppImage that ships is the one this workflow built.
+
+The release body is not generated once the release exists: it is edited by hand.
+
+A manual release after local validation is still possible:
 
 1. Build and test the AppImage.
 2. Verify its SHA-256 file.
 3. Commit/push the final source.
-4. Create the GitHub Release/tag `v2.4.1` only after the final runtime smoke test passes.
+4. Tag `v2.4.1` only after the final runtime smoke test passes.
 5. Upload:
 
 ```text
 NiOn-2.4.1-x86_64.AppImage
 NiOn-2.4.1-x86_64.AppImage.sha256
 ```
-
-The repository's GitHub Actions workflow remains optional; the locally validated AppImage is the intended primary release artifact.
 
 ## Source archive
 
