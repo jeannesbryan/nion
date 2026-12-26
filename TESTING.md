@@ -17,7 +17,7 @@ Two things in 2.2.0 need live validation beyond the static suite.
 ### C library floor
 
 ```bash
-./scripts/check-glibc-floor.sh dist/NiOn-2.4.1-x86_64.AppImage   # must PASS
+./scripts/check-glibc-floor.sh dist/NiOn-2.4.2-x86_64.AppImage   # must PASS
 ./scripts/test-appimage-containers.sh                            # must PASS on all three images
 ```
 
@@ -364,21 +364,21 @@ Build first:
 Then:
 
 ```bash
-./scripts/test-appimage.sh dist/NiOn-2.4.1-x86_64.AppImage
+./scripts/test-appimage.sh dist/NiOn-2.4.2-x86_64.AppImage
 cd dist
-sha256sum -c NiOn-2.4.1-x86_64.AppImage.sha256
+sha256sum -c NiOn-2.4.2-x86_64.AppImage.sha256
 ```
 
 Run the artifact:
 
 ```bash
-./NiOn-2.4.1-x86_64.AppImage
+./NiOn-2.4.2-x86_64.AppImage
 ```
 
 or without FUSE:
 
 ```bash
-APPIMAGE_EXTRACT_AND_RUN=1 ./NiOn-2.4.1-x86_64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 ./NiOn-2.4.2-x86_64.AppImage
 ```
 
 Repeat the critical smoke tests against the AppImage itself: Tor bootstrap, clearnet, `.onion`, target-blank/new-tab, context menu, persistent normal session, Private Window ephemerality, and normal/private downloads.

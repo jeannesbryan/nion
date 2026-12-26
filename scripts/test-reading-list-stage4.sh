@@ -43,6 +43,7 @@ build() {
        "$ROOT/tests/reading_list_test.c" \
        "$dir/src/reading-list.c" \
        "$dir/src/history.c" \
+       "$dir/src/navigation.c" \
        "$dir/src/util.c" \
        $LIBS 2>"$BUILD_DIR/cc.log"
 }
@@ -219,6 +220,7 @@ mutate() {
     rm -rf "$dir"; mkdir -p "$dir/src"
     cp "$ROOT/src/reading-list.c" "$ROOT/src/reading-list.h" \
        "$ROOT/src/history.c" "$ROOT/src/history.h" \
+       "$ROOT/src/navigation.c" "$ROOT/src/navigation.h" \
        "$ROOT/src/util.c" "$ROOT/src/util.h" "$ROOT/src/types.h" "$dir/src/"
     python3 - "$dir/src/$file" "$expr" <<'PY' || { fail "mutation '$label' could not be applied"; }
 import sys

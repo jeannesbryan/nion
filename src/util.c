@@ -89,7 +89,11 @@ gboolean nion_write_key_file_atomic(GKeyFile *key_file, const gchar *path)
     }
 
     gchar *tmp = g_strdup_printf("%s.tmp", path);
-    gboolean ok = g_file_set_contents(tmp, contents, (gssize)length, &error);
+    /* Create the file already private. chmod after g_file_set_contents leaves a
+     * window in which the default umask mode is visible to other users. */
+    gboolean ok = g_file_set_contents_full(tmp, contents, (gssize)length,
+                                           G_FILE_SET_CONTENTS_CONSISTENT,
+                                           0600, &error);
     g_free(contents);
 
     if (!ok) {

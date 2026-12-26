@@ -43,6 +43,7 @@ build() {
        "$ROOT/tests/autocomplete_test.c" \
        "$dir/src/autocomplete.c" \
        "$dir/src/history.c" \
+       "$dir/src/navigation.c" \
        "$dir/src/util.c" \
        $LIBS 2>"$BUILD_DIR/cc.log"
 }

@@ -790,6 +790,7 @@ void nion_load_preferred_onion(NionApp *app)
         gchar *onion = g_key_file_get_string(key_file, group, "onion", &error);
         if (error || !site_key || !*site_key || !onion || !*onion ||
             strlen(site_key) > 1024 || strlen(onion) > 256 ||
+            !nion_validate_uri(onion, NULL) ||
             !nion_uri_is_onion(onion) ||
             g_hash_table_contains(app->preferred_onion, site_key)) {
             valid = FALSE; g_clear_error(&error); g_free(site_key); g_free(onion); g_free(group); break;

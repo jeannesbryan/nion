@@ -73,7 +73,13 @@ test_uri_gate(void)
      * hosts (they are plain http/https addresses served through Tor). */
     ok(nion_history_uri_is_recordable("https://example.com/a?b=1#c"), "accepts https");
     ok(nion_history_uri_is_recordable("http://example.com/"), "accepts http");
-    ok(nion_history_uri_is_recordable("http://abcdefghijklmnop.onion/page"), "accepts onion host");
+    ok(nion_history_uri_is_recordable(
+           "http://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/page"),
+       "accepts onion host");
+    ok(!nion_history_uri_is_recordable("http://abcdefghijklmnop.onion/page"),
+       "rejects an onion host that is not a v3 address");
+    ok(!nion_history_uri_is_recordable("http://127.0.0.1/"), "rejects loopback");
+    ok(!nion_history_uri_is_recordable("http://localhost./"), "rejects localhost with a trailing dot");
     ok(nion_history_uri_is_recordable("https://sub.example.com:8443/x"), "accepts port");
 
     /* Rejected: everything that is not a browsed page. */

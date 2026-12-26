@@ -116,12 +116,138 @@ gboolean nion_ipv6_bytes_are_private(const guint8 *bytes)
     return FALSE;
 }
 
-gboolean nion_host_is_local_or_private(const gchar *host)
+/* DNS names are compared without a trailing dot, and IPv6 literals without the
+ * URI brackets. "localhost." and "[::1]" are the same destinations as
+ * "localhost" and "::1". */
+static gchar *nion_canonical_host(const gchar *host)
+{
+    if (!host || !*host)
+        return NULL;
+
+    const gchar *start = host;
+    gsize len = strlen(host);
+    if (len >= 2 && host[0] == '[' && host[len - 1] == ']') {
+        start = host + 1;
+        len -= 2;
+    }
+
+    gchar *lower = g_ascii_strdown(start, (gssize)len);
+    while (*lower) {
+        gsize n = strlen(lower);
+        if (n == 0 || lower[n - 1] != '.')
+            break;
+        lower[n - 1] = '\0';
+    }
+    return lower;
+}
+
+/* Parse one inet_aton component: decimal, octal with a leading 0, or hex with
+ * a leading 0x. Returns FALSE when the text is not a whole number in range. */
+static gboolean nion_parse_ipv4_part(const gchar *text, guint64 max, guint64 *out)
+{
+    if (!text || !*text || !out)
+        return FALSE;
+
+    guint base = 10;
+    const gchar *p = text;
+    if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
+        base = 16;
+        p += 2;
+        if (!*p)
+            return FALSE;
+    } else if (p[0] == '0' && p[1] != '\0') {
+        base = 8;
+    }
+
+    guint64 value = 0;
+    for (; *p; p++) {
+        gint digit;
+        if (*p >= '0' && *p <= '9')
+            digit = *p - '0';
+        else if (base == 16 && *p >= 'a' && *p <= 'f')
+            digit = *p - 'a' + 10;
+        else if (base == 16 && *p >= 'A' && *p <= 'F')
+            digit = *p - 'A' + 10;
+        else
+            return FALSE;
+        if ((guint)digit >= base)
+            return FALSE;
+        if (value > (G_MAXUINT64 - (guint)digit) / base)
+            return FALSE;
+        value = value * base + (guint)digit;
+        if (value > max)
+            return FALSE;
+    }
+
+    *out = value;
+    return TRUE;
+}
+
+/* g_inet_address_new_from_string() accepts only the canonical dotted quad.
+ * Browsers and libc also accept 127.1, 2130706433, 0x7f000001 and 0177.0.0.1,
+ * and those names resolve to loopback on this class of system. */
+static gboolean nion_ipv4_text_is_private(const gchar *host)
 {
     if (!host || !*host)
         return FALSE;
 
-    gchar *lower = g_ascii_strdown(host, -1);
+    gchar **parts = g_strsplit(host, ".", 5);
+    guint n = 0;
+    while (parts[n])
+        n++;
+    if (n < 1 || n > 4) {
+        g_strfreev(parts);
+        return FALSE;
+    }
+
+    guint64 part[4] = {0, 0, 0, 0};
+    guint64 max_last = (n == 1) ? 0xffffffffULL
+                     : (n == 2) ? 0xffffffULL
+                     : (n == 3) ? 0xffffULL
+                     : 0xffULL;
+    for (guint i = 0; i < n; i++) {
+        guint64 max = (i + 1 == n) ? max_last : 0xffULL;
+        if (!nion_parse_ipv4_part(parts[i], max, &part[i])) {
+            g_strfreev(parts);
+            return FALSE;
+        }
+    }
+    g_strfreev(parts);
+
+    guint32 packed;
+    if (n == 1)
+        packed = (guint32)part[0];
+    else if (n == 2)
+        packed = ((guint32)part[0] << 24) | (guint32)part[1];
+    else if (n == 3)
+        packed = ((guint32)part[0] << 24) | ((guint32)part[1] << 16) | (guint32)part[2];
+    else
+        packed = ((guint32)part[0] << 24) | ((guint32)part[1] << 16) |
+                 ((guint32)part[2] << 8) | (guint32)part[3];
+
+    guint8 bytes[4] = {
+        (guint8)((packed >> 24) & 0xff),
+        (guint8)((packed >> 16) & 0xff),
+        (guint8)((packed >> 8) & 0xff),
+        (guint8)(packed & 0xff)
+    };
+    return nion_ipv4_bytes_are_private(bytes);
+}
+
+gboolean nion_host_is_local_or_private(const gchar *host)
+{
+    gchar *lower = nion_canonical_host(host);
+    if (!lower || !*lower) {
+        g_free(lower);
+        return TRUE;
+    }
+
+    /* A zone identifier is a link-local construct (fe80::1%eth0). */
+    if (strchr(lower, '%')) {
+        g_free(lower);
+        return TRUE;
+    }
+
     gboolean local_name =
         g_str_equal(lower, "localhost") ||
         g_str_has_suffix(lower, ".localhost") ||
@@ -131,6 +257,11 @@ gboolean nion_host_is_local_or_private(const gchar *host)
         g_str_has_suffix(lower, ".home.arpa");
 
     if (local_name) {
+        g_free(lower);
+        return TRUE;
+    }
+
+    if (nion_ipv4_text_is_private(lower)) {
         g_free(lower);
         return TRUE;
     }
@@ -151,10 +282,10 @@ gboolean nion_host_is_local_or_private(const gchar *host)
 
 gboolean nion_host_is_onion(const gchar *host)
 {
-    if (!host)
+    gchar *lower = nion_canonical_host(host);
+    if (!lower)
         return FALSE;
 
-    gchar *lower = g_ascii_strdown(host, -1);
     gboolean result = g_str_has_suffix(lower, ".onion");
     g_free(lower);
     return result;
@@ -162,10 +293,10 @@ gboolean nion_host_is_onion(const gchar *host)
 
 gboolean nion_is_valid_v3_onion_host(const gchar *host)
 {
-    if (!host)
+    gchar *lower = nion_canonical_host(host);
+    if (!lower)
         return FALSE;
 
-    gchar *lower = g_ascii_strdown(host, -1);
     if (!g_str_has_suffix(lower, ".onion")) {
         g_free(lower);
         return FALSE;
@@ -271,14 +402,28 @@ gchar *nion_https_upgrade_uri(const gchar *uri)
     }
 
     const gchar *host = g_uri_get_host(parsed);
+    const gchar *userinfo = g_uri_get_userinfo(parsed);
     const gchar *path = g_uri_get_path(parsed);
     const gchar *query = g_uri_get_query(parsed);
     const gchar *fragment = g_uri_get_fragment(parsed);
     gint port = g_uri_get_port(parsed);
 
     GString *upgraded = g_string_new("https://");
-    if (host && *host)
-        g_string_append(upgraded, host);
+    if (userinfo && *userinfo) {
+        g_string_append(upgraded, userinfo);
+        g_string_append_c(upgraded, '@');
+    }
+    if (host && *host) {
+        /* g_uri_get_host() strips the URI brackets. An IPv6 literal is not a
+         * legal host without them: https://2001:db8::1/ is a parse error. */
+        if (strchr(host, ':')) {
+            g_string_append_c(upgraded, '[');
+            g_string_append(upgraded, host);
+            g_string_append_c(upgraded, ']');
+        } else {
+            g_string_append(upgraded, host);
+        }
+    }
     if (port >= 0 && port != 80 && port != 443)
         g_string_append_printf(upgraded, ":%d", port);
     g_string_append(upgraded, (path && *path) ? path : "/");

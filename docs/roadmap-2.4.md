@@ -1,7 +1,7 @@
 # NiOn v2.4 Roadmap — "daily driver" set
 
-> Status: **Accepted by the owner (2026-12-13)** · Target: NiOn 2.4.0 ·
-> Baseline: 2.3.18 (`release/manifest/NION_VERSION`)
+> Status: **Shipped in 2.4.0; later 2.4.x releases are fixes on that set** · Target: NiOn 2.4.0 ·
+> Baseline at writing: 2.3.18. Current release: see `release/manifest/NION_VERSION`.
 > Source of the proposals: `nion-review-2026-12-13.md` (audit of 2026-12-13).
 >
 > The owner approved exactly seven of the twenty proposals: **1, 2, 3, 4, 6, 8, 9**.

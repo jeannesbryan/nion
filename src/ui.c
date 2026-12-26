@@ -113,8 +113,17 @@ gchar *nion_http_origin_key(const gchar *uri)
     gint port = g_uri_get_port(parsed);
     gchar *lower_host = host ? g_ascii_strdown(host, -1) : NULL;
     gchar *key = NULL;
-    if (lower_host && *lower_host)
-        key = g_strdup_printf("%s:%d", lower_host, port);
+    if (lower_host && *lower_host) {
+        /* g_uri_get_port() returns -1 when the URI omitted the port. HTTP's
+         * default is 80; recording -1 would split http://example.com from
+         * http://example.com:80. */
+        if (port < 0)
+            port = 80;
+        if (strchr(lower_host, ':'))
+            key = g_strdup_printf("[%s]:%d", lower_host, port);
+        else
+            key = g_strdup_printf("%s:%d", lower_host, port);
+    }
 
     g_free(lower_host);
     g_uri_unref(parsed);
@@ -2251,11 +2260,14 @@ static void nion_reader_commit(NionApp *app)
     /* No-op in a Private Window: its preferences stay in memory. */
     nion_save_preferences(app);
 
-    gchar *text = g_strdup_printf("● READER — %dpx text, %dem column, %s theme",
-                                  prefs.font_px, prefs.measure_em,
-                                  nion_reader_theme_id(prefs.theme));
-    nion_set_status(app, text);
-    g_free(text);
+    /* Reader feedback must not hide a Tor error or a bootstrap in progress. */
+    if (app->tor_ready && !app->tor_failed) {
+        gchar *text = g_strdup_printf("● READER — %dpx text, %dem column, %s theme",
+                                      prefs.font_px, prefs.measure_em,
+                                      nion_reader_theme_id(prefs.theme));
+        nion_set_status(app, text);
+        g_free(text);
+    }
 
     NionTab *tab = nion_current_tab(app);
     if (tab)
@@ -3007,10 +3019,19 @@ static gboolean on_find_key_pressed(GtkEventControllerKey *controller,
         if (!tab)
             return TRUE;
         WebKitFindController *find = webkit_web_view_get_find_controller(tab->web_view);
-        if (state & GDK_SHIFT_MASK)
+        if (state & GDK_SHIFT_MASK) {
+            if (app->find_total > 0) {
+                app->find_index = nion_find_step_position(app->find_index, app->find_total, -1);
+                nion_find_render_label(app);
+            }
             webkit_find_controller_search_previous(find);
-        else
+        } else {
+            if (app->find_total > 0) {
+                app->find_index = nion_find_step_position(app->find_index, app->find_total, 1);
+                nion_find_render_label(app);
+            }
             webkit_find_controller_search_next(find);
+        }
         return TRUE;
     }
     return FALSE;
@@ -3023,6 +3044,8 @@ static void nion_sync_fullscreen_chrome(NionApp *app)
         gtk_widget_set_visible(app->toolbar, !fullscreen);
     if (app->status_label)
         gtk_widget_set_visible(app->status_label, !fullscreen);
+    if (app->link_preview)
+        gtk_widget_set_visible(app->link_preview, !fullscreen);
     if (app->notebook)
         gtk_notebook_set_show_tabs(GTK_NOTEBOOK(app->notebook), !fullscreen);
     if (fullscreen) {

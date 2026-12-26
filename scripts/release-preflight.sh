@@ -158,6 +158,7 @@ for test in \
   scripts/test-release-date-stage1.sh \
   scripts/test-safer-http-js-stage1.sh \
   scripts/test-reader-prefs-stage1.sh \
+  scripts/test-navigation-stage1.sh \
   scripts/test-netscape-import-stage1.sh \
   scripts/test-scroll-memory-stage1.sh \
   scripts/test-link-preview-stage1.sh \

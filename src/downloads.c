@@ -186,6 +186,24 @@ static gboolean nion_download_source_retryable(const gchar *uri)
     return web_scheme && nion_validate_uri(uri, NULL);
 }
 
+/* History is a file on disk. A hand-edited destination must not make Open or
+ * Show Folder act on a path outside NiOn's download directory. */
+static gboolean nion_download_destination_confined(NionApp *app, const gchar *destination)
+{
+    if (!app || !app->download_dir || !*app->download_dir ||
+        !destination || !*destination || !g_path_is_absolute(destination))
+        return FALSE;
+
+    gchar *dir = g_canonicalize_filename(app->download_dir, NULL);
+    gchar *path = g_canonicalize_filename(destination, NULL);
+    gchar *prefix = g_strdup_printf("%s%c", dir, G_DIR_SEPARATOR);
+    gboolean confined = g_str_has_prefix(path, prefix);
+    g_free(prefix);
+    g_free(path);
+    g_free(dir);
+    return confined;
+}
+
 static gboolean nion_download_parent_directory_exists(const gchar *destination)
 {
     if (!destination || !*destination)
@@ -259,6 +277,7 @@ static void on_download_open_clicked(GtkButton *button, gpointer user_data)
     (void)button;
     NionDownload *item = user_data;
     if (!item || !item->finished || !item->destination ||
+        !nion_download_destination_confined(item->app, item->destination) ||
         !g_file_test(item->destination, G_FILE_TEST_IS_REGULAR)) {
         if (item && item->app)
             nion_download_action_status(item, "DOWNLOADED FILE NOT FOUND");
@@ -285,7 +304,8 @@ static void on_download_folder_clicked(GtkButton *button, gpointer user_data)
 {
     (void)button;
     NionDownload *item = user_data;
-    if (!item || !item->destination)
+    if (!item || !item->destination ||
+        !nion_download_destination_confined(item->app, item->destination))
         return;
 
     gchar *parent = g_path_get_dirname(item->destination);
@@ -752,8 +772,11 @@ static void nion_load_download_history(NionApp *app)
         gchar *status = g_key_file_get_string(key_file, group, "status", NULL);
         gchar *detail = g_key_file_get_string(key_file, group, "detail", NULL);
         gint64 timestamp = g_key_file_get_int64(key_file, group, "time", NULL);
-        if (name && status)
-            nion_download_add_history_row(app, name, destination, source_uri, status, detail, timestamp);
+        if (name && status) {
+            const gchar *safe_destination =
+                nion_download_destination_confined(app, destination) ? destination : "";
+            nion_download_add_history_row(app, name, safe_destination, source_uri, status, detail, timestamp);
+        }
         g_free(name);
         g_free(destination);
         g_free(source_uri);

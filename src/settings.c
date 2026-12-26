@@ -163,8 +163,6 @@ void nion_load_preferences(NionApp *app)
         }
     }
 
-    g_key_file_free(key_file);
-
     if (g_key_file_has_key(key_file, "Reader", "font-px", NULL)) {
         error = NULL;
         gint value = g_key_file_get_integer(key_file, "Reader", "font-px", &error);
@@ -199,6 +197,8 @@ void nion_load_preferences(NionApp *app)
         }
         g_free(theme);
     }
+
+    g_key_file_free(key_file);
 
     /* Bounds are enforced on the way in, not at every use: a file edited by hand
      * must not be able to produce unreadable text. Out-of-range numbers become

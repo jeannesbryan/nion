@@ -192,6 +192,11 @@ void nion_reader_set_enabled(NionTab *tab, gboolean enabled)
     if (!tab || !tab->web_view)
         return;
 
+    /* Home, error and suspended documents are NiOn's own pages. Reader is for
+     * an article the user opened, not for those placeholders. */
+    if (enabled && (tab->home_page || tab->error_page || tab->discarded))
+        enabled = FALSE;
+
     WebKitUserContentManager *manager =
         webkit_web_view_get_user_content_manager(tab->web_view);
     if (!manager)

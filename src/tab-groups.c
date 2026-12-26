@@ -162,6 +162,7 @@ gboolean nion_tab_groups_read(const gchar *path, GPtrArray *out,
     GKeyFile *key_file = g_key_file_new();
     if (!g_key_file_load_from_file(key_file, path, G_KEY_FILE_NONE, error)) {
         g_key_file_free(key_file);
+        nion_quarantine_profile_file(path, "tab groups");
         return FALSE;
     }
 
@@ -170,6 +171,7 @@ gboolean nion_tab_groups_read(const gchar *path, GPtrArray *out,
     if (local || format != NION_TAB_GROUP_FORMAT) {
         g_clear_error(&local);
         g_key_file_free(key_file);
+        nion_quarantine_profile_file(path, "tab groups");
         g_set_error_literal(error, G_FILE_ERROR, G_FILE_ERROR_INVAL,
                             "This tab group file was written by another NiOn version.");
         return FALSE;

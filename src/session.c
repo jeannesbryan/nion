@@ -141,7 +141,10 @@ void nion_save_session(NionApp *app, gboolean clean_shutdown)
 
         /* Never persist the synthetic WebProcess recovery page as opaque
          * WebKit history state. The original URL above is enough to recover. */
-        if (!tab->home_page && !tab->web_process_terminated) {
+        /* A discarded tab's WebView holds the Suspended placeholder, not the
+         * page the user had open. Persisting that state would restore the
+         * placeholder and drop the real address. */
+        if (!tab->home_page && !tab->web_process_terminated && !tab->discarded) {
             WebKitWebViewSessionState *state = webkit_web_view_get_session_state(tab->web_view);
             if (state) {
                 GBytes *bytes = webkit_web_view_session_state_serialize(state);
@@ -369,6 +372,15 @@ void nion_start_pending_restores(NionApp *app)
         WebKitBackForwardList *list = webkit_web_view_get_back_forward_list(tab->web_view);
         WebKitBackForwardListItem *current = list ? webkit_back_forward_list_get_current_item(list) : NULL;
 
+        if (current) {
+            const gchar *current_uri = webkit_back_forward_list_item_get_uri(current);
+            /* Prefer the saved address when the opaque WebKit state disagrees
+             * with it: a discarded tab used to persist the Suspended document
+             * as current, and restoring that item would hide the real page. */
+            if (tab->restore_uri && *tab->restore_uri &&
+                g_strcmp0(current_uri, tab->restore_uri) != 0)
+                current = NULL;
+        }
         if (current) {
             nion_prepare_normal_navigation(tab);
             webkit_web_view_go_to_back_forward_list_item(tab->web_view, current);

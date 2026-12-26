@@ -278,8 +278,13 @@ gchar *nion_bridge_torrc_fragment(NionApp *app, gchar **error)
                 g_free(method);
                 break;
             }
+            /* torrc splits on whitespace. A path with a space (or a quote)
+             * must be written as a quoted string or Tor reads the rest as
+             * extra arguments and the transport never starts. */
+            gchar *quoted_pt = g_shell_quote(pt_path);
             g_string_append_printf(plugins, "ClientTransportPlugin %s exec %s\n",
-                                   method, pt_path);
+                                   method, quoted_pt);
+            g_free(quoted_pt);
             g_ptr_array_add(declared, method);
             g_free(pt_path);
         }

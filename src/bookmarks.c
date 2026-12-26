@@ -95,6 +95,18 @@ static gboolean nion_bookmark_uri_exists(NionApp *app, const gchar *uri)
     return FALSE;
 }
 
+static NionBookmark *nion_bookmark_by_uri(NionApp *app, const gchar *uri)
+{
+    if (!app || !app->bookmarks || !uri)
+        return NULL;
+    for (guint i = 0; i < app->bookmarks->len; i++) {
+        NionBookmark *bookmark = g_ptr_array_index(app->bookmarks, i);
+        if (bookmark && g_strcmp0(bookmark->uri, uri) == 0)
+            return bookmark;
+    }
+    return NULL;
+}
+
 static gint nion_bookmark_index(NionApp *app, NionBookmark *bookmark)
 {
     if (!app || !app->bookmarks || !bookmark)
@@ -329,9 +341,10 @@ static void on_bookmark_rename_save(GtkButton *button, gpointer user_data)
         return;
 
     GtkWindow *window = GTK_WINDOW(root);
-    NionBookmark *bookmark = g_object_get_data(G_OBJECT(window), "nion-bookmark");
+    const gchar *uri = g_object_get_data(G_OBJECT(window), "nion-bookmark-uri");
+    NionBookmark *bookmark = nion_bookmark_by_uri(app, uri);
     GtkEntry *entry = g_object_get_data(G_OBJECT(window), "nion-title-entry");
-    if (!bookmark || !entry || nion_bookmark_index(app, bookmark) < 0) {
+    if (!bookmark || !entry) {
         gtk_window_destroy(window);
         return;
     }
@@ -394,7 +407,10 @@ static void on_bookmark_rename_clicked(GtkButton *button, gpointer user_data)
     gtk_box_append(GTK_BOX(buttons), save);
     gtk_box_append(GTK_BOX(box), buttons);
 
-    g_object_set_data(G_OBJECT(window), "nion-bookmark", bookmark);
+    /* Store the URI, not the pointer: the list can be rebuilt while the dialog
+     * is open, and a stale NionBookmark* would then be a use-after-free. */
+    g_object_set_data_full(G_OBJECT(window), "nion-bookmark-uri",
+                           g_strdup(bookmark->uri), g_free);
     g_object_set_data(G_OBJECT(window), "nion-title-entry", entry);
     g_signal_connect(cancel, "clicked", G_CALLBACK(on_bookmark_rename_cancel), app);
     g_signal_connect(save, "clicked", G_CALLBACK(on_bookmark_rename_save), app);

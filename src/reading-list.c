@@ -259,12 +259,14 @@ nion_reading_list_save(NionApp *app)
     }
 
     gchar *tmp = g_strdup_printf("%s.new", app->reading_list_file);
-    if (!g_file_set_contents(tmp, data, (gssize)length, NULL)) {
+    if (!g_file_set_contents_full(tmp, data, (gssize)length,
+                                  G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL)) {
         g_unlink(tmp);
         g_free(tmp);
         g_free(data);
         return;
     }
+    g_chmod(tmp, 0600);
     if (g_rename(tmp, app->reading_list_file) != 0) {
         g_unlink(tmp);
         g_free(tmp);
@@ -286,18 +288,23 @@ nion_reading_list_load(NionApp *app)
     else
         g_ptr_array_set_size(app->reading_list, 0);
 
+    if (g_file_test(app->reading_list_file, G_FILE_TEST_EXISTS) &&
+        !nion_profile_file_within_limit(app->reading_list_file,
+                                        NION_MAX_READING_FILE_BYTES)) {
+        nion_quarantine_profile_file(app->reading_list_file, "reading list");
+        return;
+    }
+
     gchar *data = NULL;
     gsize length = 0;
     if (!g_file_get_contents(app->reading_list_file, &data, &length, NULL))
         return;
 
-    if (length > NION_MAX_READING_FILE_BYTES)
-        length = NION_MAX_READING_FILE_BYTES;
-
     GKeyFile *key_file = g_key_file_new();
     if (!g_key_file_load_from_data(key_file, data, length, G_KEY_FILE_NONE, NULL)) {
         g_key_file_unref(key_file);
         g_free(data);
+        nion_quarantine_profile_file(app->reading_list_file, "reading list");
         return;
     }
     g_free(data);

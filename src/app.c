@@ -338,6 +338,14 @@ void action_new_identity(GSimpleAction *action, GVariant *parameter, gpointer us
     nion_set_tor_progress(app, 0, NULL);
     nion_set_status(app, "○ NEW IDENTITY — resetting Tor circuit…");
 
+    /* The old SOCKS port is about to disappear. Point every window at the
+     * dead endpoint before the daemon is stopped, so a background fetch
+     * cannot keep using the circuit that New Identity is retiring. */
+    g_free(app->tor_proxy_uri);
+    app->tor_proxy_uri = g_strdup("socks://127.0.0.1:9");
+    nion_apply_network_proxy(app);
+    nion_sync_private_windows_tor(app);
+
     nion_stop_tor_gracefully(app);
     nion_rotate_tor_guard_state(app);
 
@@ -413,6 +421,11 @@ void nion_restart_tor_for_bridge_change(NionApp *app)
     nion_cancel_active_downloads(app);
     nion_set_tor_progress(app, 0, NULL);
     nion_set_status(app, "○ TOR RESTART — applying bridge configuration…");
+
+    g_free(app->tor_proxy_uri);
+    app->tor_proxy_uri = g_strdup("socks://127.0.0.1:9");
+    nion_apply_network_proxy(app);
+    nion_sync_private_windows_tor(app);
 
     nion_stop_tor_gracefully(app);
 
@@ -728,6 +741,8 @@ static void nion_private_sync_from_owner(NionApp *private_app, NionApp *owner)
     private_app->tor_ready = owner->tor_ready;
     private_app->tor_failed = owner->tor_failed;
     private_app->tor_bootstrap_percent = owner->tor_bootstrap_percent;
+    g_free(private_app->tor_bootstrap_summary);
+    private_app->tor_bootstrap_summary = g_strdup(owner->tor_bootstrap_summary);
     private_app->tor_socks_port = owner->tor_socks_port;
     g_free(private_app->tor_proxy_uri);
     private_app->tor_proxy_uri = g_strdup(owner->tor_proxy_uri ? owner->tor_proxy_uri

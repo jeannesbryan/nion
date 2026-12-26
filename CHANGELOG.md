@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.4.2 — Stable
+
+A bug-fix release. The bundled Tor runtime did not change: Expert Bundle
+16.0.4, Tor daemon 0.4.9.18. WebKitGTK stays on the 2.52.6 baseline already
+recorded in the release manifest.
+
+### Fixed
+
+- Reader preferences are read from `preferences.ini` before the key file is
+  freed. The previous order used the file after `g_key_file_free`.
+- Local-network blocking now treats a trailing dot, short IPv4 (`127.1`),
+  decimal (`2130706433`), hex (`0x7f000001`) and octal (`0177.0.0.1`) forms as
+  the same destinations as `localhost` and `127.0.0.1`.
+- **Try Tor again** from a Private Window restarts the owner's Tor, the same
+  way New Identity already did.
+- A crash of the replacement Tor during New Identity or a bridge restart is
+  reported. The wait handler now ignores only a stale child, not every exit
+  while `tor_switching_identity` is set.
+- Session restore no longer persists the Suspended placeholder of a discarded
+  tab, and a restored address wins when the opaque WebKit state disagrees.
+- HTTPS upgrade brackets IPv6 hosts and keeps userinfo.
+- History, the reading list and autocomplete refuse addresses the navigation
+  gate would refuse, including `about:blank` as a stored visit.
+- Download history destinations must stay inside the download directory.
+- New Identity and a bridge restart move WebKit to the dead SOCKS endpoint
+  before the old Tor is stopped.
+- Stopping Tor releases the child process and its log stream.
+- Profile writes create files already at mode 0600.
+- Smaller UI and storage fixes: find Enter advances the match counter, Reader
+  stays off home/error/suspended pages, fullscreen hides the link preview,
+  Reader status does not hide a Tor error, Private Windows copy the bootstrap
+  summary, bookmark rename looks the entry up by URI, preferred-onion load
+  uses the full URI gate, HTTP origin keys use port 80 when the URI omitted
+  it, and a `ClientTransportPlugin` path is quoted for torrc.
+
 ## 2.4.1 — Stable
 
 A regression fix and one addition.

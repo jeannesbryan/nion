@@ -39,6 +39,7 @@ build_and_run() {
        -o "$out" \
        "$ROOT/tests/history_test.c" \
        "$dir/src/history.c" \
+       "$dir/src/navigation.c" \
        "$dir/src/util.c" \
        $LIBS 2>"$BUILD_DIR/cc.log"
 }
@@ -214,7 +215,6 @@ mutate "clear leaves the file on disk" "history.c" \
     "if (g_unlink(app->history_file) != 0)|||if (FALSE)"
 
 mutate "non-http URIs accepted" "history.c" \
-    '(g_ascii_strcasecmp(scheme, "http") == 0 ||
-         g_ascii_strcasecmp(scheme, "https") == 0)|||(scheme != NULL)'
+    'return nion_validate_uri(uri, NULL);|||return TRUE;'
 
 echo "NiOn LOCAL HISTORY (T1-1): PASS"

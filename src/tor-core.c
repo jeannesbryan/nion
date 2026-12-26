@@ -469,21 +469,23 @@ static void on_tor_process_waited(GObject *source, GAsyncResult *result, gpointe
     GSubprocess *process = G_SUBPROCESS(source);
     GError *error = NULL;
 
-    if (app->tor_startup_timeout_id) {
-        g_source_remove(app->tor_startup_timeout_id);
-        app->tor_startup_timeout_id = 0;
-    }
-
     /* Consume the async result so the wait is fully reaped. */
     gboolean finished = g_subprocess_wait_finish(process, result, &error);
 
-    /* If this is the old Tor we stopped deliberately (normal shutdown or a
-     * New Identity rotation), do nothing further: the error path must not run
-     * and the new runtime's tor-runtime.ini / app->tor_* state must be left
-     * untouched. */
-    if (app->shutting_down || app->tor_switching_identity) {
+    /* A deliberate stop (shutdown, New Identity, bridge restart) reaps the old
+     * child and then starts a new one. The old wait must not run the error
+     * path, and it must not cancel the new child's startup timeout. Identity
+     * of the process is the guard: tor_switching_identity stays TRUE until the
+     * new daemon is ready, so using that flag here would also swallow a crash
+     * of the replacement Tor. */
+    if (app->shutting_down || process != app->tor_process) {
         g_clear_error(&error);
         return;
+    }
+
+    if (app->tor_startup_timeout_id) {
+        g_source_remove(app->tor_startup_timeout_id);
+        app->tor_startup_timeout_id = 0;
     }
 
     if (!finished) {
@@ -611,7 +613,8 @@ gboolean nion_start_tor(NionApp *app)
     gchar *torrc = g_strconcat(base_torrc, bridge_fragment, NULL);
     g_free(bridge_fragment);
 
-    if (!g_file_set_contents(torrc_path, torrc, -1, &error)) {
+    if (!g_file_set_contents_full(torrc_path, torrc, -1,
+                                  G_FILE_SET_CONTENTS_CONSISTENT, 0600, &error)) {
         gchar *message = g_strdup_printf("Could not create NiOn torrc: %s",
                                          error ? error->message : "unknown error");
         nion_store_tor_log(app, message);
@@ -690,6 +693,14 @@ gboolean nion_start_tor(NionApp *app)
 
 gboolean nion_retry_tor(NionApp *app)
 {
+    if (!app || app->shutting_down)
+        return FALSE;
+
+    /* Tor is owned by the normal window. A Private Window has no tor_dir and
+     * no child process; retrying there would start nothing and could tear
+     * down state the owner still holds. */
+    if (app->is_private)
+        app = app->owner;
     if (!app || app->shutting_down)
         return FALSE;
 
@@ -783,6 +794,9 @@ void nion_stop_tor_gracefully(NionApp *app)
 
     /* Reap the child if the async waiter has not already done so. */
     g_subprocess_wait(app->tor_process, NULL, NULL);
+
+    g_clear_object(&app->tor_output);
+    g_clear_object(&app->tor_process);
 
     if (app->tor_runtime_file)
         g_unlink(app->tor_runtime_file);

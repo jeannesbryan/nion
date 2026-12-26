@@ -8,6 +8,7 @@
 
 #include "types.h"
 #include "util.h"
+#include "navigation.h"
 #include "history.h"
 
 /* Local browsing history (v2.3.0, roadmap T1-1).
@@ -90,17 +91,12 @@ nion_history_uri_is_recordable(const gchar *uri)
             return FALSE;
     }
 
-    GUri *parsed = g_uri_parse(uri, G_URI_FLAGS_NONE, NULL);
-    if (!parsed)
+    /* about:blank is a valid navigation target and never a visit worth keeping.
+     * Everything else goes through the same gate as navigation, so a local or
+     * private address is not remembered just because it is http(s). */
+    if (g_str_equal(uri, "about:blank"))
         return FALSE;
-
-    const gchar *scheme = g_uri_get_scheme(parsed);
-    const gchar *host = g_uri_get_host(parsed);
-    gboolean allowed = scheme && host && *host &&
-        (g_ascii_strcasecmp(scheme, "http") == 0 ||
-         g_ascii_strcasecmp(scheme, "https") == 0);
-    g_uri_unref(parsed);
-    return allowed;
+    return nion_validate_uri(uri, NULL);
 }
 
 gchar *

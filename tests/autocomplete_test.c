@@ -196,12 +196,18 @@ static void
 test_title_needs_every_term(void)
 {
     NionApp *app = make_app();
-    add_history(app, "https://a.onion/1", "Tor project documentation", 10);
-    add_history(app, "https://a.onion/2", "Unrelated page", 20);
+    add_history(app,
+                "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/1",
+                "Tor project documentation", 10);
+    add_history(app,
+                "https://facebookwkhpilnemxj7asaniu7vnjjbiltxjqhye3mhbshg7kx5tfyd.onion/2",
+                "Unrelated page", 20);
 
     GPtrArray *all = suggest(app, NULL, "project documentation", 8);
     ok(all->len == 1, "all terms matching the title is a match");
-    ok(g_strcmp0(uri_at(all, 0), "https://a.onion/1") == 0, "the matching title wins");
+    ok(g_strcmp0(uri_at(all, 0),
+                 "https://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/1") == 0,
+       "the matching title wins");
     g_ptr_array_unref(all);
 
     GPtrArray *partial = suggest(app, NULL, "project missing", 8);
