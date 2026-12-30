@@ -17,6 +17,7 @@ const gchar *nion_security_level_label(NionSecurityLevel level);
 
 /* Public GAction handler (registered by main.c's action table). */
 void action_preferences(GSimpleAction *action, GVariant *parameter, gpointer user_data);
+void action_https_only(GSimpleAction *action, GVariant *parameter, gpointer user_data);
 
 /* Public generic dialog-close handler (destroy the toplevel the button
  * belongs to). Reused by the preferences, site-data, clear-data and

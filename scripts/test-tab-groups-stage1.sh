@@ -121,6 +121,8 @@ if not save:
     problems.append("ui.c has no save path")
 if "if (!app->tab_groups_file)" not in ui:
     problems.append("a Private Window is not refused, so it could write groups to disk")
+if 'g_signal_connect_swapped(entry, "activate"' in ui:
+    problems.append("Return in the save dialog passes the entry as the app and crashes")
 if "app->tab_groups_file = g_strdup(owner->tab_groups_file)" in app:
     problems.append("a Private Window inherits the tab group file")
 

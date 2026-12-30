@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.5.0 — Stable
+
+A feature release. The bundled Tor runtime did not change: Expert Bundle
+16.0.4, Tor daemon 0.4.9.18. WebKitGTK stays on the 2.52.6 baseline already
+recorded in the release manifest.
+
+### Bookmark folders
+
+Bookmarks now keep a folder path separate from the title. A Netscape import
+from Firefox, Chrome, Brave, Vivaldi or Safari stores `Favorites / Reading`
+as the folder and leaves the page title alone. Older profiles without a
+`folder` key load as unfiled; titles that already contain ` / ` are not
+split. The bookmarks window groups by folder, search matches the folder,
+and **Move** sets or clears the path. The folder is display text only and
+is never used as a filesystem path. Export format stays 1 and writes an
+optional `folder` key that older NiOn ignores.
+
+### HTTPS-only
+
+HTTPS-only is on by default. A clearnet `http://` address is upgraded to
+`https://`, and a failed upgrade or a bad certificate is refused with
+**Plain HTTP was refused**. There is no Continue on that path. Turning
+HTTPS-only off in Preferences or the menu restores the previous warning,
+whose Continue still allows plain HTTP for that tab. `.onion` addresses
+stay on HTTP. A Private Window copies the setting and cannot change it.
+
+### Fixed
+
+- Return in **Save Tabs as Group** no longer crashes. The entry's activate
+  signal was connected swapped, so the handler treated the text entry as
+  the application.
+
+### Verified in a real window
+
+Measured on 2026-12-31 (WIB) with the local build, WebKitGTK 2.52.6 and Tor
+daemon 0.4.9.18, against a real Tor circuit:
+
+- Wikipedia `Anonymity` loaded, the wheel moved the page, and `session.ini`
+  recorded `scroll-y=1314`. After a restart the same article opened at that
+  position, on the **Psychological effects** section, not at the top.
+- Reader Mode restyled that article. **Larger Text** and the dark theme
+  changed the page, and `preferences.ini` recorded `font-px=21` and
+  `theme=dark`.
+- **Save Tabs as Group** opened, Return saved `Reading` with the Wikipedia
+  address, and **Open Tab Group** listed `Reading — 1 tab`.
+- With HTTPS-only on, `http://neverssl.com/` ended on **Plain HTTP was
+  refused** and did not offer Continue.
+
 ## 2.4.2 — Stable
 
 A bug-fix release. The bundled Tor runtime did not change: Expert Bundle

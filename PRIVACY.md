@@ -138,7 +138,7 @@ These choices can reduce website compatibility.
 
 ## HTTPS and onion services
 
-Clearnet input without an explicit scheme is treated HTTPS-first. Explicit plain-HTTP clearnet navigation requires a warning/confirmation because Tor protects the path to the exit relay but plain HTTP does not add TLS protection between the Tor exit and the destination website.
+Clearnet input without an explicit scheme is treated HTTPS-first. HTTPS-only is on by default: a clearnet `http://` address is upgraded to HTTPS, and a failed upgrade is refused. Turning HTTPS-only off restores a warning/confirmation, because Tor protects the path to the exit relay but plain HTTP does not add TLS protection between the Tor exit and the destination website. `.onion` addresses stay on HTTP.
 
 A Tor v3 `.onion` service is different from ordinary clearnet HTTP: onion-service transport is routed end-to-end inside Tor. NiOn therefore identifies onion-service connections separately in Site Information instead of pretending every onion page is HTTPS.
 
@@ -150,7 +150,7 @@ When a clearnet HTTPS page advertises a valid Tor v3 Onion-Location, NiOn can ex
 
 Bookmarks are stored locally in `~/.local/share/nion/bookmarks.ini`.
 
-Bookmark search is performed locally/in memory against stored titles and URLs. NiOn does not send the search query to a website or search engine merely to filter the bookmark list.
+Bookmark search is performed locally/in memory against stored titles, folders and URLs. NiOn does not send the search query to a website or search engine merely to filter the bookmark list.
 
 ## Lightweight content blocking
 

@@ -47,6 +47,8 @@ nion_settings_set_callbacks(const NionSettingsCallbacks *callbacks)
         cb = *callbacks;
 }
 
+static void nion_sync_https_only_action(NionApp *app);
+
 static const gchar *nion_security_level_id(NionSecurityLevel level)
 {
     switch (level) {
@@ -87,6 +89,7 @@ void nion_load_preferences(NionApp *app)
     app->restore_session = TRUE;
     app->block_third_party_cookies = FALSE;
     app->security_level = NION_SECURITY_STANDARD;
+    app->https_only = TRUE;
     g_clear_pointer(&app->search_engine, g_free);
     app->search_engine = g_strdup("duckduckgo");
     app->reader_font_px = NION_READER_FONT_DEFAULT_PX;
@@ -132,6 +135,17 @@ void nion_load_preferences(NionApp *app)
             g_clear_error(&error);
         } else {
             app->block_third_party_cookies = value;
+        }
+    }
+
+    if (g_key_file_has_key(key_file, "Privacy", "https-only", NULL)) {
+        error = NULL;
+        gboolean value = g_key_file_get_boolean(key_file, "Privacy", "https-only", &error);
+        if (error) {
+            valid = FALSE;
+            g_clear_error(&error);
+        } else {
+            app->https_only = value;
         }
     }
 
@@ -218,6 +232,7 @@ void nion_load_preferences(NionApp *app)
         app->restore_session = TRUE;
         app->block_third_party_cookies = FALSE;
         app->security_level = NION_SECURITY_STANDARD;
+        app->https_only = TRUE;
         g_clear_pointer(&app->search_engine, g_free);
         app->search_engine = g_strdup("duckduckgo");
         app->reader_font_px = NION_READER_FONT_DEFAULT_PX;
@@ -236,6 +251,7 @@ void nion_save_preferences(NionApp *app)
     g_key_file_set_boolean(key_file, "Privacy", "block-third-party-cookies", app->block_third_party_cookies);
     g_key_file_set_string(key_file, "Privacy", "security-level",
                           nion_security_level_id(app->security_level));
+    g_key_file_set_boolean(key_file, "Privacy", "https-only", app->https_only);
     g_key_file_set_string(key_file, "Search", "engine",
                           app->search_engine ? app->search_engine : "duckduckgo");
     /* v2.4.0 #4: written through the same sanitizer the reader uses, so what is
@@ -298,15 +314,17 @@ static void on_preferences_save_clicked(GtkButton *button, gpointer user_data)
     GtkWindow *window = GTK_WINDOW(root);
     GtkCheckButton *restore_check = g_object_get_data(G_OBJECT(window), "nion-restore-check");
     GtkCheckButton *third_party_check = g_object_get_data(G_OBJECT(window), "nion-third-party-check");
+    GtkCheckButton *https_only_check = g_object_get_data(G_OBJECT(window), "nion-https-only-check");
     GtkDropDown *security_dropdown = g_object_get_data(G_OBJECT(window), "nion-security-dropdown");
     GtkDropDown *search_dropdown = g_object_get_data(G_OBJECT(window), "nion-search-dropdown");
-    if (!restore_check || !third_party_check || !security_dropdown || !search_dropdown)
+    if (!restore_check || !third_party_check || !https_only_check || !security_dropdown || !search_dropdown)
         return;
 
     gboolean old_restore = app->restore_session;
     NionSecurityLevel old_security = app->security_level;
     app->restore_session = gtk_check_button_get_active(restore_check);
     app->block_third_party_cookies = gtk_check_button_get_active(third_party_check);
+    app->https_only = gtk_check_button_get_active(https_only_check);
     guint security_selected = gtk_drop_down_get_selected(security_dropdown);
     app->security_level = security_selected <= NION_SECURITY_SAFEST
         ? (NionSecurityLevel)security_selected : NION_SECURITY_STANDARD;
@@ -319,6 +337,7 @@ static void on_preferences_save_clicked(GtkButton *button, gpointer user_data)
     app->search_engine = g_strdup(search_ids[selected]);
 
     nion_save_preferences(app);
+    nion_sync_https_only_action(app);
     nion_apply_cookie_policy(app);
     if (old_security != app->security_level)
         nion_apply_security_level_to_window(app, TRUE);
@@ -329,6 +348,8 @@ static void on_preferences_save_clicked(GtkButton *button, gpointer user_data)
                 continue;
             private_app->block_third_party_cookies = app->block_third_party_cookies;
             private_app->security_level = app->security_level;
+            private_app->https_only = app->https_only;
+            nion_sync_https_only_action(private_app);
             g_free(private_app->search_engine);
             private_app->search_engine = g_strdup(app->search_engine);
             nion_apply_cookie_policy(private_app);
@@ -432,6 +453,12 @@ void action_preferences(GSimpleAction *action, GVariant *parameter, gpointer use
     gtk_check_button_set_active(GTK_CHECK_BUTTON(third_party), app->block_third_party_cookies);
     gtk_box_append(GTK_BOX(box), third_party);
 
+    GtkWidget *https_only = gtk_check_button_new_with_label("HTTPS-only for clearnet sites");
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(https_only), app->https_only);
+    gtk_widget_set_tooltip_text(https_only,
+        "When on, a clearnet http:// address is upgraded to https:// and a failed upgrade is refused. .onion addresses stay on HTTP.");
+    gtk_box_append(GTK_BOX(box), https_only);
+
     GtkWidget *search_heading = gtk_label_new(NULL);
     gtk_label_set_markup(GTK_LABEL(search_heading), "<b>Default search engine</b>");
     gtk_label_set_xalign(GTK_LABEL(search_heading), 0.0f);
@@ -467,10 +494,58 @@ void action_preferences(GSimpleAction *action, GVariant *parameter, gpointer use
 
     g_object_set_data(G_OBJECT(window), "nion-restore-check", restore);
     g_object_set_data(G_OBJECT(window), "nion-third-party-check", third_party);
+    g_object_set_data(G_OBJECT(window), "nion-https-only-check", https_only);
     g_object_set_data(G_OBJECT(window), "nion-security-dropdown", security_dropdown);
     g_object_set_data(G_OBJECT(window), "nion-search-dropdown", search_dropdown);
     g_signal_connect(cancel, "clicked", G_CALLBACK(on_preferences_cancel_clicked), app);
     g_signal_connect(save, "clicked", G_CALLBACK(on_preferences_save_clicked), app);
 
     gtk_window_present(GTK_WINDOW(window));
+}
+
+static void nion_sync_https_only_action(NionApp *app)
+{
+    if (!app || !app->window)
+        return;
+    GAction *action = g_action_map_lookup_action(G_ACTION_MAP(app->window), "https-only");
+    if (action)
+        g_simple_action_set_state(G_SIMPLE_ACTION(action),
+                                  g_variant_new_boolean(app->https_only));
+}
+
+void action_https_only(GSimpleAction *action, GVariant *value, gpointer user_data)
+{
+    NionApp *app = user_data;
+    if (!app || !value)
+        return;
+
+    if (app->is_private) {
+        nion_set_status(app, "● PRIVATE WINDOW — HTTPS-ONLY IS GLOBAL; CHANGE IT FROM THE NORMAL WINDOW");
+        nion_sync_https_only_action(app);
+        return;
+    }
+
+    app->https_only = g_variant_get_boolean(value);
+    nion_save_preferences(app);
+    if (action)
+        g_simple_action_set_state(action, value);
+
+    if (app->private_windows) {
+        for (guint i = 0; i < app->private_windows->len; i++) {
+            NionApp *private_app = g_ptr_array_index(app->private_windows, i);
+            if (!private_app)
+                continue;
+            private_app->https_only = app->https_only;
+            nion_sync_https_only_action(private_app);
+        }
+    }
+
+    if (app->tor_ready)
+        nion_set_status(app, app->https_only
+            ? "● TOR CONNECTED — HTTPS-ONLY ON"
+            : "● TOR CONNECTED — HTTPS-ONLY OFF");
+    else
+        nion_set_status(app, app->https_only
+            ? "○ TOR NOT READY — HTTPS-ONLY ON"
+            : "○ TOR NOT READY — HTTPS-ONLY OFF");
 }

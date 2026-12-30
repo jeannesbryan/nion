@@ -19,6 +19,9 @@ gboolean nion_uri_is_http_clearnet(const gchar *uri);
 gboolean nion_uri_is_https_clearnet(const gchar *uri);
 gboolean nion_scheme_is_internal_only(const gchar *scheme);
 gchar *nion_https_upgrade_uri(const gchar *uri);
+/* TRUE when HTTPS-only must refuse this address. Clearnet http only;
+ * .onion and https are left alone. */
+gboolean nion_https_only_blocks_http(gboolean https_only, const gchar *uri);
 gchar *nion_external_protocol_scheme(const gchar *uri);
 gboolean nion_validate_uri(const gchar *uri, gchar **message);
 

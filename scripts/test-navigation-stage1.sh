@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local-network URI gate and HTTPS upgrade (NiOn 2.4.2).
+# Local-network URI gate and HTTPS upgrade (NiOn 2.5.0).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -86,4 +86,4 @@ if free_at < 0 or reader_at < 0 or free_at < reader_at:
 print("PASS: Reader preferences are read before the key file is freed")
 PY
 
-echo "NiOn NAVIGATION GATE (v2.4.2): PASS"
+echo "NiOn NAVIGATION GATE (v2.5.0): PASS"

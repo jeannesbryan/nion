@@ -20,7 +20,40 @@ nion_bookmark_entry_free(NionBookmarkEntry *entry)
         return;
     g_free(entry->uri);
     g_free(entry->title);
+    g_free(entry->folder);
     g_free(entry);
+}
+
+gchar *
+nion_bookmark_folder_normalize(const gchar *folder)
+{
+    if (!folder || !*folder)
+        return NULL;
+
+    gchar *clean = g_strdup(folder);
+    for (gchar *p = clean; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c < 0x20 || c == 0x7f)
+            *p = ' ';
+    }
+    g_strstrip(clean);
+    if (!*clean) {
+        g_free(clean);
+        return NULL;
+    }
+
+    if (g_utf8_validate(clean, -1, NULL)) {
+        if (g_utf8_strlen(clean, -1) > NION_MAX_BOOKMARK_FOLDER_CHARS) {
+            gchar *shortened = g_utf8_substring(clean, 0, NION_MAX_BOOKMARK_FOLDER_CHARS);
+            g_free(clean);
+            clean = shortened;
+        }
+    } else if (strlen(clean) > 1024) {
+        gchar *shortened = g_strndup(clean, 1024);
+        g_free(clean);
+        clean = shortened;
+    }
+    return clean;
 }
 
 void
@@ -62,6 +95,8 @@ nion_bookmarks_export_file(const gchar *path, const NionBookmarkEntry *items,
         g_key_file_set_string(key_file, group, "uri", item->uri);
         g_key_file_set_string(key_file, group, "title",
                               item->title && *item->title ? item->title : item->uri);
+        if (item->folder && *item->folder)
+            g_key_file_set_string(key_file, group, "folder", item->folder);
         g_free(group);
         written++;
     }
@@ -90,13 +125,14 @@ nion_bookmarks_export_file(const gchar *path, const NionBookmarkEntry *items,
  * exists to prevent. */
 static gboolean
 nion_bookmark_add_entry(GPtrArray *out, NionBookmarkImportStats *stats,
-                        gchar *uri, gchar *title)
+                        gchar *uri, gchar *title, gchar *folder)
 {
     if (!uri || !*uri) {
         if (stats)
             stats->invalid_uri++;
         g_free(uri);
         g_free(title);
+        g_free(folder);
         return FALSE;
     }
 
@@ -116,18 +152,30 @@ nion_bookmark_add_entry(GPtrArray *out, NionBookmarkImportStats *stats,
         }
         g_free(uri);
         g_free(title);
+        g_free(folder);
         return FALSE;
     }
 
     NionBookmarkEntry *entry = g_new0(NionBookmarkEntry, 1);
     entry->uri = uri;
+    entry->folder = nion_bookmark_folder_normalize(folder);
+    g_free(folder);
     /* Ownership, stated rather than implied: a non-empty title is taken over by
      * the entry and must not be freed here. The first version freed it anyway,
      * which left the stored title pointing at released memory and turned into a
      * double free when the entry was freed. The round-trip test caught it; a
      * passing "3 entries" count would not have. */
     if (title && *title) {
-        entry->title = title;
+        if (g_utf8_validate(title, -1, NULL) &&
+            g_utf8_strlen(title, -1) > NION_MAX_BOOKMARK_TITLE_CHARS) {
+            entry->title = g_utf8_substring(title, 0, NION_MAX_BOOKMARK_TITLE_CHARS);
+            g_free(title);
+        } else if (!g_utf8_validate(title, -1, NULL) && strlen(title) > 1024) {
+            entry->title = g_strndup(title, 1024);
+            g_free(title);
+        } else {
+            entry->title = title;
+        }
     } else {
         entry->title = g_strdup(uri);
         g_free(title);
@@ -150,9 +198,8 @@ nion_bookmark_add_entry(GPtrArray *out, NionBookmarkImportStats *stats,
  *
  * The format is regular but is not an XML document (no namespaces, unclosed
  * tags, `<p>` all over), so this is a bounded scanner, not a general parser.
- * Folder nesting is flattened into a title prefix: "Folder / Title". A folder
- * tree in the bookmark list needs a folder model in bookmarks.c, which is a
- * larger change and not part of this one.
+ * Folder nesting is kept on the entry, as "Folder / Subfolder". The title
+ * stays the bookmark's own title.
  */
 
 #define NION_NETSCAPE_MAX_FOLDER_DEPTH 32
@@ -318,24 +365,22 @@ nion_netscape_attr(const gchar *p, const gchar *tag_end, const gchar *name)
     return decoded;
 }
 
-/* Build "Folder / Subfolder / Title" from the open folder frames, then bound it.
- * The prefix is a display convenience; the URI is what makes the entry. */
+/* Build "Folder / Subfolder" from the open folder frames. Empty frames add
+ * nothing, so a folder with no name does not leave a stray separator. */
 static gchar *
-nion_netscape_title_with_folders(gchar **stack, guint depth, const gchar *title)
+nion_netscape_folder_path(gchar **stack, guint depth)
 {
     GString *out = g_string_new(NULL);
     for (guint i = 0; i < depth; i++) {
         if (!stack[i] || !*stack[i])
             continue;
+        if (out->len > 0)
+            g_string_append(out, " / ");
         g_string_append(out, stack[i]);
-        g_string_append(out, " / ");
     }
-    if (title && *title)
-        g_string_append(out, title);
-
-    if (g_utf8_strlen(out->str, -1) > NION_MAX_BOOKMARK_TITLE_CHARS) {
-        gchar *cut = g_utf8_offset_to_pointer(out->str, NION_MAX_BOOKMARK_TITLE_CHARS);
-        g_string_truncate(out, (gsize)(cut - out->str));
+    if (out->len == 0) {
+        g_string_free(out, TRUE);
+        return NULL;
     }
     return g_string_free(out, FALSE);
 }
@@ -433,8 +478,7 @@ nion_bookmarks_parse_netscape(const gchar *data, gsize len, guint max_entries,
             gchar *title = nion_netscape_text(gt + 1, close ? close : end);
             p = close ? close + 4 : end;
 
-            gchar *full_title = nion_netscape_title_with_folders(folders, depth, title);
-            g_free(title);
+            gchar *folder = nion_netscape_folder_path(folders, depth);
 
             if (accepted >= max_entries) {
                 /* Counted, not swallowed: the report says how many were left. */
@@ -443,10 +487,11 @@ nion_bookmarks_parse_netscape(const gchar *data, gsize len, guint max_entries,
                     stats->truncated = TRUE;
                 }
                 g_free(uri);
-                g_free(full_title);
+                g_free(title);
+                g_free(folder);
                 continue;
             }
-            if (nion_bookmark_add_entry(out, stats, uri, full_title))
+            if (nion_bookmark_add_entry(out, stats, uri, title, folder))
                 accepted++;
             continue;
         }
@@ -548,11 +593,12 @@ nion_bookmarks_read_file(const gchar *path, guint max_entries, GPtrArray *out,
         gchar *group = g_strdup_printf("Bookmark-%u", i);
         gchar *uri = g_key_file_get_string(key_file, group, "uri", NULL);
         gchar *title = g_key_file_get_string(key_file, group, "title", NULL);
+        gchar *folder = g_key_file_get_string(key_file, group, "folder", NULL);
         g_free(group);
 
         /* One validator for every format, so a rule added for the export path
          * applies to a Firefox import too. */
-        nion_bookmark_add_entry(out, stats, uri, title);
+        nion_bookmark_add_entry(out, stats, uri, title, folder);
     }
 
     /* Entries the limit pushed out are counted, not silently dropped: a file with

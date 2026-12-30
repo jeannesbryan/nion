@@ -796,6 +796,7 @@ static void nion_open_private_window(NionApp *source)
     app->restore_session = FALSE;
     app->block_third_party_cookies = owner->block_third_party_cookies;
     app->security_level = owner->security_level;
+    app->https_only = owner->https_only;
     app->search_engine = g_strdup(owner->search_engine ? owner->search_engine : "duckduckgo");
     app->preferences_file = g_strdup(owner->preferences_file);
     app->bookmarks_file = g_strdup(owner->bookmarks_file);

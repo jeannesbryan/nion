@@ -55,6 +55,7 @@ void nion_bookmark_free(gpointer data)
         return;
     g_free(bookmark->title);
     g_free(bookmark->uri);
+    g_free(bookmark->folder);
     g_free(bookmark);
 }
 
@@ -135,6 +136,8 @@ void nion_save_bookmarks(NionApp *app)
         g_key_file_set_string(key_file, group, "title",
                               bookmark->title ? bookmark->title : bookmark->uri);
         g_key_file_set_string(key_file, group, "uri", bookmark->uri);
+        if (bookmark->folder && *bookmark->folder)
+            g_key_file_set_string(key_file, group, "folder", bookmark->folder);
         g_free(group);
     }
 
@@ -188,6 +191,7 @@ void nion_load_bookmarks(NionApp *app)
         gchar *group = g_strdup_printf("Bookmark-%d", i);
         gchar *title = g_key_file_get_string(key_file, group, "title", NULL);
         gchar *uri = g_key_file_get_string(key_file, group, "uri", NULL);
+        gchar *folder = g_key_file_get_string(key_file, group, "folder", NULL);
         g_free(group);
 
         gchar *validation = NULL;
@@ -198,10 +202,14 @@ void nion_load_bookmarks(NionApp *app)
             NionBookmark *bookmark = g_new0(NionBookmark, 1);
             bookmark->uri = g_strdup(uri);
             bookmark->title = nion_bookmark_title_normalize(title, uri);
+            /* A missing folder key is an older profile: the bookmark stays
+             * unfiled. Titles that already contain " / " are left alone. */
+            bookmark->folder = nion_bookmark_folder_normalize(folder);
             g_ptr_array_add(app->bookmarks, bookmark);
         }
         g_free(title);
         g_free(uri);
+        g_free(folder);
     }
 
     g_key_file_free(key_file);
@@ -225,6 +233,7 @@ nion_bookmarks_export_to(NionApp *app, const gchar *path, GError **error)
         NionBookmark *bookmark = g_ptr_array_index(app->bookmarks, i);
         items[i].uri = bookmark ? bookmark->uri : NULL;
         items[i].title = bookmark ? bookmark->title : NULL;
+        items[i].folder = bookmark ? bookmark->folder : NULL;
     }
 
     guint written = nion_bookmarks_export_file(path, items, count, error);
@@ -271,6 +280,7 @@ nion_bookmarks_import_from(NionApp *app, const gchar *path,
         NionBookmark *bookmark = g_new0(NionBookmark, 1);
         bookmark->uri = g_strdup(entry->uri);
         bookmark->title = nion_bookmark_title_normalize(entry->title, entry->uri);
+        bookmark->folder = nion_bookmark_folder_normalize(entry->folder);
         g_ptr_array_add(app->bookmarks, bookmark);
         added++;
     }
@@ -420,6 +430,90 @@ static void on_bookmark_rename_clicked(GtkButton *button, gpointer user_data)
     gtk_widget_grab_focus(entry);
 }
 
+static void on_bookmark_move_save(GtkButton *button, gpointer user_data)
+{
+    NionApp *app = user_data;
+    GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(button));
+    if (!root || !GTK_IS_WINDOW(root))
+        return;
+
+    GtkWindow *window = GTK_WINDOW(root);
+    const gchar *uri = g_object_get_data(G_OBJECT(window), "nion-bookmark-uri");
+    NionBookmark *bookmark = nion_bookmark_by_uri(app, uri);
+    GtkEntry *entry = g_object_get_data(G_OBJECT(window), "nion-folder-entry");
+    if (!bookmark || !entry) {
+        gtk_window_destroy(window);
+        return;
+    }
+
+    const gchar *text = gtk_editable_get_text(GTK_EDITABLE(entry));
+    g_free(bookmark->folder);
+    bookmark->folder = nion_bookmark_folder_normalize(text);
+    nion_save_bookmarks(app);
+    nion_refresh_bookmarks_window(app);
+    if (app->tor_ready)
+        nion_set_status(app, "● TOR CONNECTED — BOOKMARK MOVED");
+    gtk_window_destroy(window);
+}
+
+static void on_bookmark_move_clicked(GtkButton *button, gpointer user_data)
+{
+    NionApp *app = user_data;
+    NionBookmark *bookmark = g_object_get_data(G_OBJECT(button), "nion-bookmark");
+    if (!bookmark || nion_bookmark_index(app, bookmark) < 0)
+        return;
+
+    GtkWidget *window = gtk_window_new();
+    gtk_window_set_title(GTK_WINDOW(window), "Move Bookmark");
+    gtk_window_set_transient_for(GTK_WINDOW(window),
+        app->bookmarks_window ? GTK_WINDOW(app->bookmarks_window) : GTK_WINDOW(app->window));
+    gtk_window_set_modal(GTK_WINDOW(window), TRUE);
+    gtk_window_set_resizable(GTK_WINDOW(window), FALSE);
+    gtk_window_set_default_size(GTK_WINDOW(window), 460, -1);
+
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+    gtk_widget_set_margin_top(box, 18);
+    gtk_widget_set_margin_bottom(box, 18);
+    gtk_widget_set_margin_start(box, 18);
+    gtk_widget_set_margin_end(box, 18);
+    gtk_window_set_child(GTK_WINDOW(window), box);
+
+    GtkWidget *heading = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(heading), "<b>Move bookmark</b>");
+    gtk_label_set_xalign(GTK_LABEL(heading), 0.0f);
+    gtk_box_append(GTK_BOX(box), heading);
+
+    GtkWidget *hint = gtk_label_new("Folder name. Leave empty to keep the bookmark unfiled. Use \" / \" between nested names.");
+    gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
+    gtk_label_set_xalign(GTK_LABEL(hint), 0.0f);
+    gtk_widget_add_css_class(hint, "nion-muted");
+    gtk_box_append(GTK_BOX(box), hint);
+
+    GtkWidget *entry = gtk_entry_new();
+    gtk_editable_set_text(GTK_EDITABLE(entry), bookmark->folder ? bookmark->folder : "");
+    gtk_editable_select_region(GTK_EDITABLE(entry), 0, -1);
+    gtk_box_append(GTK_BOX(box), entry);
+
+    GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_halign(buttons, GTK_ALIGN_END);
+    GtkWidget *cancel = gtk_button_new_with_label("Cancel");
+    GtkWidget *save = gtk_button_new_with_label("Save");
+    gtk_widget_add_css_class(save, "suggested-action");
+    gtk_box_append(GTK_BOX(buttons), cancel);
+    gtk_box_append(GTK_BOX(buttons), save);
+    gtk_box_append(GTK_BOX(box), buttons);
+
+    g_object_set_data_full(G_OBJECT(window), "nion-bookmark-uri",
+                           g_strdup(bookmark->uri), g_free);
+    g_object_set_data(G_OBJECT(window), "nion-folder-entry", entry);
+    g_signal_connect(cancel, "clicked", G_CALLBACK(on_bookmark_rename_cancel), app);
+    g_signal_connect(save, "clicked", G_CALLBACK(on_bookmark_move_save), app);
+    g_signal_connect_swapped(entry, "activate", G_CALLBACK(gtk_widget_activate), save);
+
+    gtk_window_present(GTK_WINDOW(window));
+    gtk_widget_grab_focus(entry);
+}
+
 static void on_bookmark_delete_clicked(GtkButton *button, gpointer user_data)
 {
     NionApp *app = user_data;
@@ -462,6 +556,7 @@ static gboolean nion_bookmark_matches_search(NionBookmark *bookmark, const gchar
     gchar *query_fold = nion_bookmark_search_fold(query_copy);
     gchar *title_fold = nion_bookmark_search_fold(bookmark->title);
     gchar *uri_fold = nion_bookmark_search_fold(bookmark->uri);
+    gchar *folder_fold = nion_bookmark_search_fold(bookmark->folder);
     gchar **terms = g_strsplit_set(query_fold, " \t\r\n", -1);
     gboolean matches = TRUE;
 
@@ -470,18 +565,55 @@ static gboolean nion_bookmark_matches_search(NionBookmark *bookmark, const gchar
         if (!term || !*term)
             continue;
         if (!g_strstr_len(title_fold, -1, term) &&
-            !g_strstr_len(uri_fold, -1, term)) {
+            !g_strstr_len(uri_fold, -1, term) &&
+            !g_strstr_len(folder_fold, -1, term)) {
             matches = FALSE;
             break;
         }
     }
 
     g_strfreev(terms);
+    g_free(folder_fold);
     g_free(uri_fold);
     g_free(title_fold);
     g_free(query_fold);
     g_free(query_copy);
     return matches;
+}
+
+static GtkWidget *nion_bookmark_header_row_new(const gchar *folder)
+{
+    GtkWidget *row = gtk_list_box_row_new();
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
+    gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(row), FALSE);
+    GtkWidget *label = gtk_label_new(folder && *folder ? folder : "Unfiled");
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+    gtk_widget_set_margin_top(label, 10);
+    gtk_widget_set_margin_bottom(label, 4);
+    gtk_widget_set_margin_start(label, 10);
+    gtk_widget_set_margin_end(label, 10);
+    gtk_widget_add_css_class(label, "heading");
+    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), label);
+    return row;
+}
+
+static gint nion_bookmark_folder_cmp(gconstpointer a, gconstpointer b)
+{
+    const NionBookmark *left = *(NionBookmark * const *)a;
+    const NionBookmark *right = *(NionBookmark * const *)b;
+    const gchar *lf = (left && left->folder && *left->folder) ? left->folder : "";
+    const gchar *rf = (right && right->folder && *right->folder) ? right->folder : "";
+    /* Unfiled bookmarks stay together at the top. */
+    if (!*lf && *rf)
+        return -1;
+    if (*lf && !*rf)
+        return 1;
+    gint folder_cmp = g_utf8_collate(lf, rf);
+    if (folder_cmp != 0)
+        return folder_cmp;
+    const gchar *lt = left && left->title ? left->title : "";
+    const gchar *rt = right && right->title ? right->title : "";
+    return g_utf8_collate(lt, rt);
 }
 
 static GtkWidget *nion_bookmark_row_new(NionApp *app, NionBookmark *bookmark)
@@ -505,26 +637,38 @@ static GtkWidget *nion_bookmark_row_new(NionApp *app, NionBookmark *bookmark)
     gtk_widget_add_css_class(uri, "nion-muted");
     gtk_box_append(GTK_BOX(labels), title);
     gtk_box_append(GTK_BOX(labels), uri);
+    if (bookmark->folder && *bookmark->folder) {
+        GtkWidget *folder = gtk_label_new(bookmark->folder);
+        gtk_label_set_xalign(GTK_LABEL(folder), 0.0f);
+        gtk_label_set_ellipsize(GTK_LABEL(folder), PANGO_ELLIPSIZE_END);
+        gtk_widget_add_css_class(folder, "nion-muted");
+        gtk_box_append(GTK_BOX(labels), folder);
+    }
 
     GtkWidget *open = gtk_button_new_with_label("Open");
     GtkWidget *rename = gtk_button_new_with_label("Rename");
+    GtkWidget *move = gtk_button_new_with_label("Move");
     GtkWidget *remove = gtk_button_new_with_label("Delete");
     gtk_widget_add_css_class(remove, "destructive-action");
     gtk_widget_set_valign(open, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(rename, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(move, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(remove, GTK_ALIGN_CENTER);
 
     g_object_set_data(G_OBJECT(open), "nion-bookmark", bookmark);
     g_object_set_data(G_OBJECT(rename), "nion-bookmark", bookmark);
+    g_object_set_data(G_OBJECT(move), "nion-bookmark", bookmark);
     g_object_set_data(G_OBJECT(remove), "nion-bookmark", bookmark);
     g_object_set_data(G_OBJECT(row), "nion-bookmark", bookmark);
     g_signal_connect(open, "clicked", G_CALLBACK(on_bookmark_open_clicked), app);
     g_signal_connect(rename, "clicked", G_CALLBACK(on_bookmark_rename_clicked), app);
+    g_signal_connect(move, "clicked", G_CALLBACK(on_bookmark_move_clicked), app);
     g_signal_connect(remove, "clicked", G_CALLBACK(on_bookmark_delete_clicked), app);
 
     gtk_box_append(GTK_BOX(content), labels);
     gtk_box_append(GTK_BOX(content), open);
     gtk_box_append(GTK_BOX(content), rename);
+    gtk_box_append(GTK_BOX(content), move);
     gtk_box_append(GTK_BOX(content), remove);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), content);
     return row;
@@ -552,14 +696,34 @@ static void nion_refresh_bookmarks_window(NionApp *app)
     }
 
     if (app->bookmarks) {
+        GPtrArray *shown = g_ptr_array_new();
         for (guint i = 0; i < app->bookmarks->len; i++) {
             NionBookmark *bookmark = g_ptr_array_index(app->bookmarks, i);
-            if (bookmark && nion_bookmark_matches_search(bookmark, query)) {
-                gtk_list_box_append(GTK_LIST_BOX(app->bookmarks_list),
-                                    nion_bookmark_row_new(app, bookmark));
-                matches++;
-            }
+            if (bookmark && nion_bookmark_matches_search(bookmark, query))
+                g_ptr_array_add(shown, bookmark);
         }
+        if (!searching)
+            g_ptr_array_sort(shown, nion_bookmark_folder_cmp);
+
+        const gchar *current_folder = NULL;
+        gboolean have_header = FALSE;
+        for (guint i = 0; i < shown->len; i++) {
+            NionBookmark *bookmark = g_ptr_array_index(shown, i);
+            if (!searching) {
+                const gchar *folder = (bookmark->folder && *bookmark->folder)
+                    ? bookmark->folder : "";
+                if (!have_header || g_strcmp0(current_folder, folder) != 0) {
+                    gtk_list_box_append(GTK_LIST_BOX(app->bookmarks_list),
+                                        nion_bookmark_header_row_new(folder));
+                    current_folder = folder;
+                    have_header = TRUE;
+                }
+            }
+            gtk_list_box_append(GTK_LIST_BOX(app->bookmarks_list),
+                                nion_bookmark_row_new(app, bookmark));
+            matches++;
+        }
+        g_ptr_array_free(shown, TRUE);
     }
 
     if (app->bookmarks_empty_label) {
@@ -932,7 +1096,7 @@ static void nion_show_bookmarks(NionApp *app)
         GtkWidget *search_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         app->bookmarks_search_entry = gtk_search_entry_new();
         g_object_set(app->bookmarks_search_entry,
-                     "placeholder-text", "Search bookmarks by title or URL",
+                     "placeholder-text", "Search bookmarks by title, folder, or URL",
                      NULL);
         gtk_widget_set_hexpand(app->bookmarks_search_entry, TRUE);
         gtk_search_entry_set_key_capture_widget(

@@ -104,6 +104,10 @@ if "NION_NETSCAPE_MAX_FOLDER_DEPTH" not in transfer:
     problems.append("the folder-depth bound is not enforced")
 if "NION_MAX_BOOKMARK_TITLE_CHARS" not in transfer:
     problems.append("titles are not bounded")
+if "NION_MAX_BOOKMARK_FOLDER_CHARS" not in transfer:
+    problems.append("folder paths are not bounded")
+if "entry->folder" not in transfer:
+    problems.append("imported bookmarks do not keep a folder field")
 
 # No SQLite, no subprocess: the roadmap rejected both, and either would turn a
 # local file import into something that reads a browser's live database.
@@ -184,20 +188,22 @@ mutate "entities left undecoded" \
     '    gchar *decoded = nion_netscape_decode_entities(plain->str, plain->len);|||    gchar *decoded = g_strdup(plain->str);'
 
 # Folder names dropped: every import becomes a flat list with no context.
-mutate "folder prefix dropped" \
+mutate "folder path dropped" \
     '    for (guint i = 0; i < depth; i++) {
         if (!stack[i] || !*stack[i])
             continue;
+        if (out->len > 0)
+            g_string_append(out, " / ");
         g_string_append(out, stack[i]);
-        g_string_append(out, " / ");
     }|||'
 
-# Titles unbounded: one long folder name can produce a megabyte title.
-mutate "title not cut at the limit" \
-    '    if (g_utf8_strlen(out->str, -1) > NION_MAX_BOOKMARK_TITLE_CHARS) {
-        gchar *cut = g_utf8_offset_to_pointer(out->str, NION_MAX_BOOKMARK_TITLE_CHARS);
-        g_string_truncate(out, (gsize)(cut - out->str));
-    }|||'
+# Folder paths unbounded: one long folder name can produce a megabyte path.
+mutate "folder not cut at the limit" \
+    '        if (g_utf8_strlen(clean, -1) > NION_MAX_BOOKMARK_FOLDER_CHARS) {
+            gchar *shortened = g_utf8_substring(clean, 0, NION_MAX_BOOKMARK_FOLDER_CHARS);
+            g_free(clean);
+            clean = shortened;
+        }|||'
 
 # Entries over the cap dropped silently, so the report claims a complete import.
 mutate "entries over the cap not counted" \

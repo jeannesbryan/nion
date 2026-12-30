@@ -94,6 +94,19 @@ has_entry(GPtrArray *entries, const char *uri, const char *title)
     return FALSE;
 }
 
+static gboolean
+has_filed(GPtrArray *entries, const char *uri, const char *title, const char *folder)
+{
+    for (guint i = 0; i < entries->len; i++) {
+        const NionBookmarkEntry *e = g_ptr_array_index(entries, i);
+        if (g_strcmp0(e->uri, uri) == 0 &&
+            g_strcmp0(e->title, title) == 0 &&
+            g_strcmp0(e->folder, folder) == 0)
+            return TRUE;
+    }
+    return FALSE;
+}
+
 static const NionBookmarkEntry *
 find_partial_uri(GPtrArray *entries, const char *needle)
 {
@@ -122,18 +135,20 @@ int main(int argc, char **argv)
     want_uint("firefox entry count", ff->len, 10);
     want_uint("firefox parsed count", stats.parsed, 10);
     want_uint("firefox nothing skipped", stats.invalid_uri + stats.oversized, 0);
-    ok("firefox keeps the toolbar folder as a prefix",
-       has_entry(ff, "https://www.mozilla.org/en-US/firefox/central/",
-                 "Bookmarks Toolbar Folder / Getting Started"));
+    ok("firefox keeps the toolbar folder separate from the title",
+       has_filed(ff, "https://www.mozilla.org/en-US/firefox/central/",
+                 "Getting Started", "Bookmarks Toolbar Folder"));
     ok("firefox keeps a nested folder name",
-       has_entry(ff, "https://selks/rules/",
-                 "S E L K S - scirius and dashboards / Scirius ruleset management"));
+       has_filed(ff, "https://selks/rules/",
+                 "Scirius ruleset management",
+                 "S E L K S - scirius and dashboards"));
     ok("firefox reads a URI with a non-default port",
-       has_entry(ff, "https://selks/app/kibana#/dashboard/ALL",
-                 "S E L K S - scirius and dashboards / IDS-ALL-Events"));
+       has_filed(ff, "https://selks/app/kibana#/dashboard/ALL",
+                 "IDS-ALL-Events",
+                 "S E L K S - scirius and dashboards"));
     ok("firefox reads the last entry of a folder",
-       has_entry(ff, "https://github.com/StamusNetworks/SELKS/wiki",
-                 "S E L K S Help and Info / SELKS wiki"));
+       has_filed(ff, "https://github.com/StamusNetworks/SELKS/wiki",
+                 "SELKS wiki", "S E L K S Help and Info"));
     g_ptr_array_free(ff, TRUE);
 
     /* ---- a real Safari export ---- */
@@ -142,13 +157,13 @@ int main(int argc, char **argv)
     ok("safari fixture is understood", understood);
     want_uint("safari entry count", safari->len, 6);
     ok("safari reads an H3 with a value-less attribute",
-       has_entry(safari, "https://www.apple.com/", "Favorites / Apple"));
+       has_filed(safari, "https://www.apple.com/", "Apple", "Favorites"));
     ok("safari follows two levels of folders",
-       has_entry(safari, "https://example.net/", "Favorites / Reading / Example Net"));
+       has_filed(safari, "https://example.net/", "Example Net", "Favorites / Reading"));
     ok("safari reads a folder whose empty name adds no prefix",
-       has_entry(safari, "https://trains.example.com/", "Travel / Trains"));
+       has_filed(safari, "https://trains.example.com/", "Trains", "Travel"));
     ok("safari reads a folder with a dotted attribute",
-       has_entry(safari, "https://later.example.com/", "Reading List / Read later"));
+       has_filed(safari, "https://later.example.com/", "Read later", "Reading List"));
     g_ptr_array_free(safari, TRUE);
 
     /* ---- a real Chrome export ---- */
@@ -158,8 +173,8 @@ int main(int argc, char **argv)
     ok("chrome fixture is understood", understood);
     want_uint("chrome entry count", chrome->len, 7);
     ok("chrome reads a non-ASCII title",
-       has_entry(chrome, "http://maps.google.com/?cid=7106818742471532436",
-                 "Unlabeled / สุสานเซี่ยงเข่ง"));
+       has_filed(chrome, "http://maps.google.com/?cid=7106818742471532436",
+                 "สุสานเซี่ยงเข่ง", "Unlabeled"));
 
     const NionBookmarkEntry *amp = find_partial_uri(chrome, "ftid=");
     ok("chrome entry with an entity in the URI exists", amp != NULL);
@@ -179,11 +194,11 @@ int main(int argc, char **argv)
     ok("entities fixture is understood", understood);
     want_uint("entities entry count", ent->len, 7);
     ok("named entity decoded in a title",
-       has_entry(ent, "http://maps.google.com/?cid=693167819525822122",
-                 "Unlabeled / AT&T & friends"));
+       has_filed(ent, "http://maps.google.com/?cid=693167819525822122",
+                 "AT&T & friends", "Unlabeled"));
     ok("numeric entity and &quot; decoded in a title",
-       has_entry(ent, "http://maps.google.com/?cid=14718363184140648707",
-                 "Unlabeled / Café \"quoted\""));
+       has_filed(ent, "http://maps.google.com/?cid=14718363184140648707",
+                 "Café \"quoted\"", "Unlabeled"));
     g_ptr_array_free(ent, TRUE);
 
     /* ---- the folder-depth bound ---- */
@@ -201,13 +216,13 @@ int main(int argc, char **argv)
     ok("deep fixture still contains the entry", apple != NULL);
     if (apple) {
         guint separators = 0;
-        for (const char *c = apple->title; c && (c = strstr(c, " / ")); c += 3)
+        for (const char *c = apple->folder; c && (c = strstr(c, " / ")); c += 3)
             separators++;
-        /* 40 real folders, the bound is 32: the prefix stops growing and the
+        /* 40 real folders, the bound is 32: the path stops growing and the
          * bookmark is kept rather than the whole file being refused. */
-        want_uint("folder prefix stops at the bound", separators, 32);
-        ok("deep title still ends with the bookmark name",
-           g_str_has_suffix(apple->title, "Apple"));
+        want_uint("folder path stops at the bound", separators, 31);
+        ok("deep title stays the bookmark name",
+           g_strcmp0(apple->title, "Apple") == 0);
     }
     g_ptr_array_free(deep, TRUE);
 
@@ -246,10 +261,15 @@ int main(int argc, char **argv)
                         apple2 = e;
                 }
                 ok("long-folder entry kept", apple2 != NULL);
-                if (apple2)
-                    want_uint("title is cut at the documented limit",
-                              (guint)g_utf8_strlen(apple2->title, -1),
-                              NION_MAX_BOOKMARK_TITLE_CHARS);
+                if (apple2) {
+                    ok("long-folder title stays the bookmark name",
+                       g_strcmp0(apple2->title, "Apple") == 0);
+                    want_uint("folder is cut at the documented limit",
+                              apple2->folder
+                                  ? (guint)g_utf8_strlen(apple2->folder, -1)
+                                  : 0,
+                              NION_MAX_BOOKMARK_FOLDER_CHARS);
+                }
                 g_ptr_array_free(out, TRUE);
             }
             g_string_free(longer, TRUE);

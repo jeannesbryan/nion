@@ -65,6 +65,7 @@ int main(void)
     nion_load_preferences(&app);
 
     ok("restore-session survives", app.restore_session == FALSE);
+    ok("missing https-only key keeps the default on", app.https_only == TRUE);
     ok("reader font survives", app.reader_font_px == 22);
     ok("reader measure survives", app.reader_measure_em == 40);
     ok("reader theme survives", app.reader_theme == NION_READER_THEME_SEPIA);

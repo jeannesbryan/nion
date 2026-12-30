@@ -385,6 +385,12 @@ gboolean nion_uri_is_https_clearnet(const gchar *uri)
     return ok;
 }
 
+gboolean
+nion_https_only_blocks_http(gboolean https_only, const gchar *uri)
+{
+    return https_only && nion_uri_is_http_clearnet(uri);
+}
+
 /* HTTPS-only upgrade (v2.1 #5): return the https:// twin of a clearnet
  * http:// URI (scheme swapped, default port normalised), or NULL when the
  * URI is not a plain-clearnet-http URL that can be upgraded. .onion services

@@ -26,7 +26,13 @@
 typedef struct {
     gchar *uri;
     gchar *title;
+    gchar *folder;
 } NionBookmarkEntry;
+
+/* Returns a newly allocated folder path, or NULL when the input is empty.
+ * Control characters become spaces and the result is bounded. The folder is
+ * display text only. */
+gchar *nion_bookmark_folder_normalize(const gchar *folder);
 
 /* What happened to the entries in a file. Every field is a count the caller can
  * show to the user; none of them is an estimate. */
@@ -66,7 +72,8 @@ gboolean nion_bookmarks_read_file(const gchar *path, guint max_entries,
  * the file. Both functions are exposed for the test harness: they take memory,
  * not a path, so a fixture can exercise them without a temporary file.
  *
- * Folder nesting is flattened into a title prefix ("Folder / Title").
+ * Folder nesting is kept as the entry's folder path ("Folder / Subfolder").
+ * The title stays the bookmark's own title.
  */
 
 /* TRUE when the content looks like a Netscape bookmark file. Content, never the

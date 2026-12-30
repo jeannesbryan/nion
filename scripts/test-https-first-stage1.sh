@@ -18,6 +18,9 @@ grep -rEq 'webkit_policy_decision_use\(tab->http_warning_decision\)|nion_policy_
 grep -rq 'webkit_policy_decision_ignore(tab->http_warning_decision)' src && pass 'Cancel blocks pending HTTP navigation' || failmsg 'Cancel policy ignore missing'
 grep -rq 'if (!uri || !\*uri || nion_uri_is_onion(uri))' src && pass '.onion excluded from clearnet HTTP warning' || failmsg '.onion exclusion missing'
 grep -rq 'http_allowed_origin' src && pass 'per-tab temporary HTTP-origin allowance present' || failmsg 'temporary HTTP-origin allowance missing'
+grep -rq 'nion_https_only_blocks_http' src && pass 'HTTPS-only refusal predicate present' || failmsg 'HTTPS-only refusal predicate missing'
+grep -rq 'Plain HTTP was refused' src && pass 'HTTPS-only refusal page present' || failmsg 'HTTPS-only refusal page missing'
+grep -rq 'https-only' src && pass 'HTTPS-only preference key present' || failmsg 'HTTPS-only preference missing'
 
 if (( fail )); then
   printf '\nSTAGE 1 STATIC CHECK: FAIL\n'

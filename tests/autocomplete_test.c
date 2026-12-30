@@ -45,6 +45,7 @@ free_bookmark(gpointer data)
         return;
     g_free(bookmark->title);
     g_free(bookmark->uri);
+    g_free(bookmark->folder);
     g_free(bookmark);
 }
 

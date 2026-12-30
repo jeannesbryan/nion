@@ -2,7 +2,7 @@
 
 NiOn is a minimal Linux browser built with C, GTK 4, and WebKitGTK 6. It opens both clearnet and Tor v3 `.onion` sites through its own bundled Tor runtime and is designed to fail closed rather than silently fall back to a direct connection.
 
-**Stable release: 2.4.2**  
+**Stable release: 2.5.0**  
 **Project focus: modular architecture, maintenance, compatibility, privacy/security fixes.**  
 **Platform: GNU/Linux x86_64 AppImage**
 
@@ -17,7 +17,8 @@ NiOn is a minimal Linux browser built with C, GTK 4, and WebKitGTK 6. It opens b
 - Keeps named sets of tabs: ☰ → **Save Tabs as Group…** stores the addresses of the open tabs under a name (pinned tabs are left out, they belong to the session), and ☰ → **Open Tab Group…** reopens all of them. The name is display text only, and every address is validated both when the group is written and when it is opened, so a hand-edited file cannot make NiOn load something the address bar would refuse. A Private Window does not save groups at all.
 - Restores each tab where you left it: the scroll position is remembered per tab (measured once a scroll settles, written beside the address it belongs to in `session.ini`), and it is applied only when the restored tab loads that same address — a redirect or an error page opens at the top. Positions are bounded and clamped against the real document height, so a page that shrank since the session was saved still opens sensibly.
 - Hovering over a link shows where it leads before you click: while the pointer rests on a link, its address appears in a quiet line above the Tor status bar, and that line clears when the pointer leaves the link, the tab changes, or a new navigation starts. It is display text only — NiOn still applies its own protocol and local-network rules when the link is clicked. Control characters in a link attribute are shown as spaces and an unusually long address is cut to 512 characters with an ellipsis, so a hostile page cannot break the line or flood the bar.
-- Imports bookmarks from another browser: a `bookmarks.html` exported by Firefox, Chrome, Brave or Vivaldi (and the older Safari format) is read directly — folders are kept as a `Folder / Title` prefix, entities are decoded, and a partial import reports what it skipped. NiOn's own export format still works, and the format is chosen by file content rather than by extension. Nothing is read from the other browser's database and nothing touches the network.
+- Imports bookmarks from another browser: a `bookmarks.html` exported by Firefox, Chrome, Brave or Vivaldi (and the older Safari format) is read directly — each folder path is kept beside the page title, entities are decoded, and a partial import reports what it skipped. NiOn's own export format still works, and the format is chosen by file content rather than by extension. Nothing is read from the other browser's database and nothing touches the network.
+- HTTPS-only is on by default: a clearnet `http://` address is upgraded to HTTPS, and a failed upgrade is refused. `.onion` addresses stay on HTTP. Turning HTTPS-only off restores the plain-HTTP warning.
 - Provides Reader Mode: a user style sheet that strips a page down to its text, survives navigation, and can be switched off without leaving a trace in the document. Text size (14–32 px), column width (26–60 em) and a light/dark/sepia theme are adjustable from ☰ → **Reader Text** and are remembered between sessions; values outside those bounds are replaced by the defaults when the preferences are read, so a hand-edited file cannot produce unreadable text.
 - Keeps normal cookies and website data persistent so ordinary login sessions can survive restarts.
 - Provides a separate Private Window backed by an ephemeral WebKit network session.
@@ -56,8 +57,8 @@ Private downloads are memory-only in NiOn. Active private downloads are cancelle
 
 - Bookmark the current page with `Ctrl+D` or the `☆ / ★` toolbar button.
 - Local flat-file storage; no account or cloud sync.
-- Open, Rename, and Delete actions.
-- Live search by title and URL.
+- Open, Rename, Move, and Delete actions. Bookmarks are grouped by folder.
+- Live search by title, folder, and URL.
 - Search is local/in-memory and does not create a separate index.
 
 ### Downloads
@@ -316,14 +317,14 @@ Private Window data does not use these normal persistence paths for private webs
 ## Run the AppImage
 
 ```bash
-chmod +x NiOn-2.4.2-x86_64.AppImage
-./NiOn-2.4.2-x86_64.AppImage
+chmod +x NiOn-2.5.0-x86_64.AppImage
+./NiOn-2.5.0-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```bash
-APPIMAGE_EXTRACT_AND_RUN=1 ./NiOn-2.4.2-x86_64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 ./NiOn-2.5.0-x86_64.AppImage
 ```
 
 ## Build from source
@@ -346,8 +347,8 @@ Build the production AppImage with:
 Expected output:
 
 ```text
-dist/NiOn-2.4.2-x86_64.AppImage
-dist/NiOn-2.4.2-x86_64.AppImage.sha256
+dist/NiOn-2.5.0-x86_64.AppImage
+dist/NiOn-2.5.0-x86_64.AppImage.sha256
 ```
 
 See [BUILDING.md](BUILDING.md) for the complete build/release procedure and [TESTING.md](TESTING.md) for runtime validation.

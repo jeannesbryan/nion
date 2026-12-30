@@ -603,6 +603,7 @@ static void nion_install_actions(NionApp *app)
         { "free-memory", action_free_memory, NULL, NULL, NULL, {0} },
         { "shortcuts", action_shortcuts, NULL, NULL, NULL, {0} },
         { "preferences", action_preferences, NULL, NULL, NULL, {0} },
+        { "https-only", NULL, NULL, "true", action_https_only, {0} },
         { "bridges", action_bridges, NULL, NULL, NULL, {0} },
         { "privacy-audit", action_privacy_audit, NULL, NULL, NULL, {0} },
         { "clear-site-data", action_clear_site_data, NULL, NULL, NULL, {0} },
@@ -614,6 +615,11 @@ static void nion_install_actions(NionApp *app)
 
     g_action_map_add_action_entries(G_ACTION_MAP(app->window),
                                     actions, G_N_ELEMENTS(actions), app);
+
+    GAction *https_only = g_action_map_lookup_action(G_ACTION_MAP(app->window), "https-only");
+    if (https_only)
+        g_simple_action_set_state(G_SIMPLE_ACTION(https_only),
+                                  g_variant_new_boolean(app->https_only));
 
     const gchar *new_tab_accels[] = { "<Primary>t", NULL };
     const gchar *private_window_accels[] = { "<Primary><Shift>p", NULL };

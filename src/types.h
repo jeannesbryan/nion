@@ -35,6 +35,7 @@
 #define NION_MAX_BOOKMARKS 1000
 #define NION_MAX_BOOKMARKS_INPUT 5000
 #define NION_MAX_BOOKMARK_TITLE_CHARS 240
+#define NION_MAX_BOOKMARK_FOLDER_CHARS 240
 /* Local browsing history (v2.3.0, roadmap T1-1). The store is a plain local
  * file: no sync, no network, and Private Windows never get a path to it. */
 #define NION_MAX_HISTORY_FILE_BYTES (4 * 1024 * 1024)
@@ -231,6 +232,9 @@ struct _NionTab {
 struct _NionBookmark {
     gchar *title;
     gchar *uri;
+    /* Display path such as "News / Local". NULL or empty means unfiled.
+     * Never a filesystem path: the name is not used to open anything. */
+    gchar *folder;
 };
 
 /* One visited page. Deduplicated by URI: revisiting a page moves the existing
@@ -439,6 +443,9 @@ struct _NionApp {
     gboolean restore_session;
     gboolean block_third_party_cookies;
     NionSecurityLevel security_level;
+    /* When TRUE, a clearnet http:// address is upgraded to https:// and a
+     * failed upgrade is refused. .onion stays on http. Default is on. */
+    gboolean https_only;
     gchar *search_engine;
     /* v2.4.0 #4: Reader view typography, persisted with the preferences. Values
      * are kept inside the bounds in src/reader.h; anything else is replaced by

@@ -1663,6 +1663,26 @@ static void on_http_warning_continue(GtkButton *button, gpointer user_data)
     if (!tab || !tab->http_warning_uri)
         return;
 
+    /* HTTPS-only can be turned on while the warning is open. Continue must
+     * not reopen the plain HTTP address in that case. */
+    if (tab->app && nion_https_only_blocks_http(tab->app->https_only, tab->http_warning_uri)) {
+        nion_cancel_http_warning_decision(tab);
+        gchar *uri = g_strdup(tab->http_warning_uri);
+        g_clear_pointer(&tab->http_warning_uri, g_free);
+        nion_close_http_warning(tab);
+        tab->load_failed = TRUE;
+        nion_show_error_page(tab,
+                             "HTTPS required",
+                             "Plain HTTP was refused",
+                             "HTTPS-only is on. NiOn did not open this clearnet address over plain HTTP. .onion addresses stay on HTTP.",
+                             uri,
+                             TRUE);
+        g_free(uri);
+        if (tab->app->tor_ready)
+            nion_set_status(tab->app, "● TOR CONNECTED — HTTPS REQUIRED");
+        return;
+    }
+
     gchar *origin = nion_http_origin_key(tab->http_warning_uri);
     g_free(tab->http_allowed_origin);
     tab->http_allowed_origin = origin;
@@ -2655,8 +2675,11 @@ void action_save_tab_group(GSimpleAction *action, GVariant *parameter, gpointer 
     g_object_set_data(G_OBJECT(app->window), "nion-tab-group-entry", entry);
     g_signal_connect(cancel, "clicked", G_CALLBACK(on_tab_group_cancel_clicked), app);
     g_signal_connect(save, "clicked", G_CALLBACK(on_tab_group_save_clicked), app);
-    g_signal_connect_swapped(entry, "activate",
-                             G_CALLBACK(on_tab_group_save_clicked), app);
+    /* Not swapped: the handler reads the app from user_data. A swapped
+     * connection passes the entry there, and Return then dereferences it as
+     * an app. */
+    g_signal_connect(entry, "activate",
+                     G_CALLBACK(on_tab_group_save_clicked), app);
 
     gtk_window_present(GTK_WINDOW(window));
     gtk_widget_grab_focus(entry);
@@ -3785,6 +3808,7 @@ void nion_build_ui(NionApp *app)
      * window holds pages in memory just like any other. */
     g_menu_append(menu, "Free Memory Now", "win.free-memory");
     g_menu_append(menu, app->is_private ? "Private Downloads" : "Downloads", "win.downloads");
+    g_menu_append(menu, "HTTPS-only", "win.https-only");
     g_menu_append(menu, "Preferences", "win.preferences");
     g_menu_append(menu, "Privacy & Leak Audit", "win.privacy-audit");
     g_menu_append(menu, "Clear Data for This Site…", "win.clear-site-data");

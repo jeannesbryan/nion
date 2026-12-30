@@ -776,9 +776,9 @@ gboolean on_webview_load_failed(WebKitWebView *web_view,
     }
 
     /* Strict HTTPS (v2.1 #5): if an auto-upgraded https:// load fails, the site
-     * has no working HTTPS. Refuse the silent downgrade: clear the upgrade
-     * state and surface the explicit plain-HTTP warning so the user can choose
-     * (or decline) to continue over clearnet HTTP for this origin. Do not run
+     * has no working HTTPS. Refuse the silent downgrade. With HTTPS-only on,
+     * the plain HTTP address is refused. With it off, the explicit warning
+     * lets the user continue over clearnet HTTP for this origin. Do not run
      * this for http:// failing URIs (those come from the warning's Continue
      * path, not from an upgrade).
      *
@@ -790,7 +790,20 @@ gboolean on_webview_load_failed(WebKitWebView *web_view,
         g_clear_pointer(&tab->http_warning_uri, g_free);
         g_clear_object(&tab->http_warning_decision);
         tab->https_upgrade_refused = TRUE;
-        nion_show_http_warning(tab, original);
+        if (nion_https_only_blocks_http(app->https_only, original)) {
+            tab->load_failed = TRUE;
+            nion_show_error_page(tab,
+                                 "HTTPS required",
+                                 "Plain HTTP was refused",
+                                 "HTTPS-only is on. NiOn did not open this clearnet address over plain HTTP. .onion addresses stay on HTTP.",
+                                 original,
+                                 TRUE);
+            nion_set_status(app, app->tor_ready
+                ? "● TOR CONNECTED — HTTPS REQUIRED"
+                : "○ TOR NOT READY — HTTPS REQUIRED");
+        } else {
+            nion_show_http_warning(tab, original);
+        }
         g_free(original);
         nion_update_controls(app);
         return TRUE;
@@ -876,15 +889,25 @@ gboolean on_webview_tls_failed(WebKitWebView *web_view,
 
     /* Strict HTTPS (v2.1 #5): an auto-upgraded https:// twin whose TLS
      * certificate is invalid must not silently downgrade either. Treat it
-     * like the upgrade-failure path: clear the upgrade state and surface the
-     * explicit plain-HTTP warning so the user can decide. */
+     * like the upgrade-failure path. HTTPS-only refuses the plain HTTP
+     * fallback; with HTTPS-only off the warning lets the user decide. */
     if (tab->https_upgrade_from && failing_uri &&
         nion_uri_is_https_clearnet(failing_uri)) {
         gchar *original = g_steal_pointer(&tab->https_upgrade_from);
         g_clear_pointer(&tab->http_warning_uri, g_free);
         g_clear_object(&tab->http_warning_decision);
         tab->https_upgrade_refused = TRUE;
-        nion_show_http_warning(tab, original);
+        if (nion_https_only_blocks_http(app->https_only, original)) {
+            nion_show_error_page(tab,
+                                 "HTTPS required",
+                                 "Plain HTTP was refused",
+                                 "HTTPS-only is on. NiOn did not open this clearnet address over plain HTTP. .onion addresses stay on HTTP.",
+                                 original,
+                                 TRUE);
+            nion_set_status(app, "● TOR CONNECTED — HTTPS REQUIRED");
+        } else {
+            nion_show_http_warning(tab, original);
+        }
         g_free(original);
         nion_update_controls(app);
         return TRUE;
@@ -1056,12 +1079,17 @@ gboolean on_webview_decide_policy(WebKitWebView *web_view,
         gboolean already_allowed = origin && tab->http_allowed_origin &&
             g_strcmp0(origin, tab->http_allowed_origin) == 0;
         g_free(origin);
+        /* A previous Continue must not keep plain HTTP open after HTTPS-only
+         * is turned back on. */
+        if (nion_https_only_blocks_http(app->https_only, uri))
+            already_allowed = FALSE;
 
         if (!already_allowed) {
             /* Strict HTTPS (v2.1 #5): try the https:// twin first instead of
              * loading plaintext clearnet HTTP. Only when the site genuinely
-             * has no HTTPS (the upgraded load fails below) does NiOn show the
-             * explicit plain-HTTP warning and let the user decide. */
+             * has no HTTPS (the upgraded load fails below) does NiOn either
+             * refuse the address (HTTPS-only on) or show the explicit
+             * plain-HTTP warning (HTTPS-only off). */
             gchar *https_twin = nion_https_upgrade_uri(uri);
             if (https_twin && g_strcmp0(https_twin, uri) != 0 &&
                 !tab->https_upgrade_from) {
@@ -1077,6 +1105,22 @@ gboolean on_webview_decide_policy(WebKitWebView *web_view,
 
             if (tab->http_warning_decision) {
                 webkit_policy_decision_ignore(decision);
+                nion_update_controls(app);
+                return TRUE;
+            }
+
+            if (nion_https_only_blocks_http(app->https_only, uri)) {
+                webkit_policy_decision_ignore(decision);
+                tab->load_failed = TRUE;
+                nion_show_error_page(tab,
+                                     "HTTPS required",
+                                     "Plain HTTP was refused",
+                                     "HTTPS-only is on. NiOn did not open this clearnet address over plain HTTP. .onion addresses stay on HTTP.",
+                                     uri,
+                                     TRUE);
+                nion_set_status(app, app->tor_ready
+                    ? "● TOR CONNECTED — HTTPS REQUIRED"
+                    : "○ TOR NOT READY — HTTPS REQUIRED");
                 nion_update_controls(app);
                 return TRUE;
             }

@@ -83,6 +83,16 @@ int main(void)
        up && strcmp(up, "https://example.com:8080/a?q=1#f") == 0);
     g_free(up);
 
+    ok("HTTPS-only blocks clearnet HTTP",
+       nion_https_only_blocks_http(TRUE, "http://example.com/path"));
+    ok("HTTPS-only leaves the block off when the preference is off",
+       !nion_https_only_blocks_http(FALSE, "http://example.com/path"));
+    ok("HTTPS-only does not block HTTPS",
+       !nion_https_only_blocks_http(TRUE, "https://example.com/"));
+    ok("HTTPS-only leaves .onion on HTTP",
+       !nion_https_only_blocks_http(TRUE,
+           "http://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion/"));
+
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
